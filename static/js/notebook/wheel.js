@@ -13,6 +13,8 @@ const MAX_SPEED = 26;
 const COVER = -1;
 const AROUND_MS = 560; // the dial coming the long way round, from one end of the notebook to the other
 const REST_MS = 250; // how long the wheel must have sat on an end notch before a push takes it around
+const PUSH = 0.6; // of a notch: how far a first push jumps between the cover and page 1, so the cover moves with it
+const LEAST = 4; // px of scrolling: less than this is not a push
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -153,6 +155,22 @@ export function createWheel({ root, data, order, phone, hooks }) {
     shown = hooks.isClosed() ? COVER : Math.max(0, order.indexOf(hooks.current()));
   };
 
+  /**
+   * A push into or out of a cover: from the shut front to page 1 or back, or between the last page and the back cover.
+   * The cover moves with the input, not once the dial has travelled there. Returns where the dial is now, or null if this
+   * is not such a push.
+   */
+  function push(dir) {
+    const from = shown;
+    const front = from === (dir > 0 ? COVER : 0);
+    const back = from === (dir > 0 ? count - 2 : count - 1);
+    if (!front && !back) return null;
+    // the front cover opens once the dial is past half way; the back board swings as far as the dial has gone, so all of it
+    const reach = from + dir * (front ? PUSH : 1);
+    pos = dir > 0 ? Math.max(pos, reach) : Math.min(pos, reach);
+    return pos;
+  }
+
   /** Is the wheel lying on the end notch that `dir` pushes against? Only then can a push take it around: a spin stops at the end. */
   const atEnd = (dir) => !drag && !glide && pos === (dir > 0 ? count - 1 : COVER) && (target === null || target === pos) && performance.now() - restedAt > REST_MS;
 
@@ -181,6 +199,7 @@ export function createWheel({ root, data, order, phone, hooks }) {
     target = nearest((target ?? Math.round(pos)) + dir);
     aimedBy.set(target, input);
     speed = 0;
+    if (!reducedMotion() && push(dir) !== null) { render(); flipTo(); }
     kick();
   }
 
@@ -206,6 +225,7 @@ export function createWheel({ root, data, order, phone, hooks }) {
     lastInput = performance.now();
     pos = clamp(pos + d * WHEEL_DIRECT, COVER - 0.4, count - 0.6);
     speed = clamp(speed + d * WHEEL_GAIN, -MAX_SPEED, MAX_SPEED);
+    if (fresh && Math.abs(d) >= LEAST && push(Math.sign(d)) !== null) { render(); flipTo(); }
     kick();
   }, { passive: false });
 
@@ -232,12 +252,15 @@ export function createWheel({ root, data, order, phone, hooks }) {
     let da = angleOf(e) - drag.angle;
     if (da > 180) da -= 360;
     if (da < -180) da += 360;
-    if (!drag.moved && Math.abs(da) > 3) { drag.moved = true; dial.classList.add("is-dragging"); }
+    const first = !drag.moved && Math.abs(da) > 3;
+    if (first) { drag.moved = true; dial.classList.add("is-dragging"); }
     if (!drag.moved) return;
     drag.angle = angleOf(e);
     drag.raw -= da / step;
     pos = rubber(drag.raw);
     const now = performance.now();
+    // (only the front cover: it opens by itself. The back board is under the hand, and follows it)
+    if (first && !reducedMotion() && shown === (da < 0 ? COVER : 0) && push(-Math.sign(da)) !== null) { drag.raw = pos; samples = [[now, pos]]; render(); flipTo(); } // (no flick speed from the jump)
     samples.push([now, pos]);
     while (samples.length > 2 && now - samples[0][0] > 90) samples.shift();
   });
@@ -260,6 +283,11 @@ export function createWheel({ root, data, order, phone, hooks }) {
     } else {
       const dot = hit.closest && hit.closest(".wheel-hit");
       target = dot ? Number(dot.dataset.notch) : nearest(pos);
+      if (target === COVER && shown !== COVER) { // the cover's own dot: shut now, and let the dial travel on by itself
+        shown = COVER;
+        quiet = true;
+        hooks.close(input);
+      } else if (shown === COVER && target > COVER && !reducedMotion() && push(1) !== null) flipTo();
     }
     kick();
   };

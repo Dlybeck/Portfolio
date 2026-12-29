@@ -18,8 +18,8 @@
   --nb-wheel-room: 138px; /* the part of the screen the wheel takes on a phone */
   /* The book opening and closing is one move on one curve: the cover's swing, the book's slide, the back board's
      clip, the tabs and the band all read these two values. cover.js reads them from here too. */
-  --nb-open-ms: 800ms;
-  --nb-open-ease: cubic-bezier(0.65, 0, 0.35, 1); /* ease-in-out */
+  --nb-open-ms: 420ms;
+  --nb-open-ease: cubic-bezier(0.3, 0.2, 0.35, 1); /* moving from the first frame, easing to rest */
 }
 
 *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; } /* no blue flash on a tap; keyboard focus keeps its ring below */

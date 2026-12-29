@@ -8,14 +8,17 @@
 
 import { insideCover } from "./inside.js?v=2";
 import { el, reducedMotion, tuckScale } from "./motion.js";
-import { edgeOffset } from "./swing.js?v=3";
+import { easeFrom, edgeOffset } from "./swing.js?v=3";
 
 const TURN_MS = 720; // one page, turned by itself
 const JUMP_MS = 850; // about how long a jump over many pages takes, however many there are
 const LEAF_MIN_MS = 260; // no leaf in a fan turns faster than this
+const LEAD_MS = 240; // about how long the pages take when a cover waits on them or leads them
+const LEAD_LEAF_MIN_MS = 60;
 const FOLLOW_MAX_MS = 420; // the slowest a leaf trails the wheel
 const SPACING = 0.26; // how far ahead a leaf must be before the next one lifts (so at most four are in the air)
 const SWIPE_MIN = 56; // px sideways: a quick stroke this long turns the page
+const PAST_END_MIN = 16; // px sideways on the shut back cover: nothing to follow the hand, so it goes at once
 const DRAG_START = 8; // px before a press becomes a drag
 const DRAG_RATIO = 1.5; // and it must go this much further sideways than up or down
 const COMMIT = 0.35; // a slow drag turns the page if it is let go past this much of the turn
@@ -23,6 +26,17 @@ const COMMIT = 0.35; // a slow drag turns the page if it is let go past this muc
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (u) => (1 - Math.cos(Math.PI * u)) / 2;
 const uneased = (d) => Math.acos(1 - 2 * clamp01(d)) / Math.PI;
+/** The time at which a rising easing reaches `d`: the easing, read backwards. */
+const inverse = (curve) => (d) => {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (curve(mid) < d) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+};
+const leadMs = (n) => Math.max(LEAD_LEAF_MIN_MS, LEAD_MS / (1 + SPACING * Math.max(0, n - 1)));
 
 /**
  * @param {object} o
@@ -44,6 +58,11 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   // itself (BOARD), the front cover's mirror, and the pages are counted without it.
   const BOARD = total - 2;
   const pages = total - 1;
+  // the back board is a cover: it takes the front cover's time and curve, not a page's
+  const css = getComputedStyle(root);
+  const coverMs = parseFloat(css.getPropertyValue("--nb-open-ms")) || 420;
+  const coverEase = easeFrom(css.getPropertyValue("--nb-open-ease"));
+  const coverUneased = inverse(coverEase);
 
   root.insertAdjacentHTML(
     "beforeend",
@@ -82,6 +101,8 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   let holdUntil = 0;
   let pendingAnchor = null;
   let whenRest = null;
+  let whenNear = null; // called once every page in the air is nearly down on the right
+  let brief = false; // a turn a cover waits on: it keeps to its time even when frames are slow
   const isBack = (id) => data.pages[id].layout === "back";
 
   /** The back cover's face: the board's stitching and elastic, mirrored from the front, with its stickers on it. */
@@ -355,7 +376,8 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     for (let k = landed; k < lifted; k++) {
       const leaf = leaves.get(k) ?? makeLeaf(k);
       const angle = -180 * turned[k];
-      if (phone && k === BOARD) leaf.style.transform = `rotateY(${180 + angle}deg) scaleX(${tuckScale(-180 - angle)})`;
+      // (a phone's board is hinged at the screen's right: only its last quarter turn can be seen, so it makes just that one)
+      if (phone && k === BOARD) leaf.style.transform = `rotateY(${90 * (1 - turned[k])}deg)`;
       else leaf.style.transform = phone ? `rotateY(${angle}deg) scaleX(${tuckScale(angle)})` : `rotateY(${angle}deg)`;
       leaf.style.zIndex = turned[k] < 0.5 ? 40 - k : 20 + k; // the top of the right-hand stack, then of the left-hand one
     }
@@ -403,34 +425,37 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   function advance(dt) {
     const ms = timed ? leafMs : jumpMs(unfinished(), FOLLOW_MAX_MS);
     // an eased turn is stepped in time (and drawn eased); trailing the wheel is stepped in the turn itself
-    const toStep = timed ? uneased : (d) => d;
-    const fromStep = timed ? ease : (d) => d;
-    const by = dt / ms;
+    // (the back board's curve is read the way it is going, so it leaves at speed and settles, whichever way it swings)
+    const toStep = (back) => (k, d) => (!timed ? d : k !== BOARD ? uneased(d) : back ? 1 - coverUneased(1 - d) : coverUneased(d));
+    const fromStep = (back) => (k, u) => (!timed ? u : k !== BOARD ? ease(u) : back ? 1 - coverEase(1 - u) : coverEase(u));
+    const [onStep, offStep, backStep, undoStep] = [toStep(false), fromStep(false), toStep(true), fromStep(true)];
+    const by = (k) => dt / (timed && k === BOARD ? coverMs : ms);
     // forwards, lowest first: a leaf may only go as far as the one before it allows
     for (let k = 0; k < turned.length; k++) {
       const to = wanted(k);
       if (to <= turned[k]) continue;
-      const ahead = k === 0 || turned[k - 1] >= 1 ? 1 : Math.max(0, toStep(turned[k - 1]) - SPACING);
-      const u = Math.min(toStep(turned[k]) + by, toStep(to), Math.max(toStep(turned[k]), ahead));
-      turned[k] = u >= toStep(to) - 1e-4 ? to : fromStep(u);
+      const ahead = k === 0 || turned[k - 1] >= 1 ? 1 : Math.max(0, onStep(k - 1, turned[k - 1]) - SPACING);
+      const u = Math.min(onStep(k, turned[k]) + by(k), onStep(k, to), Math.max(onStep(k, turned[k]), ahead));
+      turned[k] = u >= onStep(k, to) - 1e-4 ? to : offStep(k, u);
     }
     // backwards, highest first
     for (let k = turned.length - 1; k >= 0; k--) {
       const to = wanted(k);
       if (to >= turned[k]) continue;
-      const behind = k === turned.length - 1 || turned[k + 1] <= 0 ? 0 : Math.min(1, toStep(turned[k + 1]) + SPACING);
-      const u = Math.max(toStep(turned[k]) - by, toStep(to), Math.min(toStep(turned[k]), behind));
-      turned[k] = u <= toStep(to) + 1e-4 ? to : fromStep(u);
+      const behind = k === turned.length - 1 || turned[k + 1] <= 0 ? 0 : Math.min(1, backStep(k + 1, turned[k + 1]) + SPACING);
+      const u = Math.max(backStep(k, turned[k]) - by(k), backStep(k, to), Math.min(backStep(k, turned[k]), behind));
+      turned[k] = u <= backStep(k, to) + 1e-4 ? to : undoStep(k, u);
     }
     // close enough to count as finished (see unfinished) is finished: a leaf left a hair off would never be cleared away
     for (let k = 0; k < turned.length; k++) if (Math.abs(wanted(k) - turned[k]) <= 1e-4) turned[k] = wanted(k);
   }
 
   function frame(now) {
-    const dt = Math.max(0, Math.min(34, now - lastFrame)); // a slow frame slows the turn a little instead of skipping part of it
+    const dt = Math.max(0, Math.min(brief ? 100 : 34, now - lastFrame)); // a slow frame slows a page turn a little instead of skipping part of it
     lastFrame = now;
     if (now >= holdUntil) advance(dt);
     render();
+    if (whenNear && turned.every((t) => t < 0.5)) { const near = whenNear; whenNear = null; near(); }
     if (unfinished()) { raf = requestAnimationFrame(frame); return; }
     raf = 0;
     rest();
@@ -452,8 +477,8 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     scrollToAnchor(pendingAnchor);
     pendingAnchor = null;
     settleSoon();
-    const then = whenRest;
-    whenRest = null;
+    const then = whenRest ?? whenNear;
+    whenRest = whenNear = null;
     then?.();
   }
 
@@ -475,10 +500,11 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
 
   // ---------- turning ----------
   /** Turn to a page, leafing through every page on the way. */
-  function turn(to, { duration, anchor, silent = false, then = null } = {}) {
+  function turn(to, { duration, anchor, silent = false, then = null, near = null } = {}) {
     const id = normalize(to);
     const first = current === null;
     whenRest = then;
+    whenNear = near;
     pendingAnchor = anchor ?? null;
     if (id === current && goal === order.indexOf(id)) {
       if (!flying()) {
@@ -499,7 +525,10 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
       return;
     }
     const n = unfinished();
-    leafMs = n > 1 ? jumpMs(n, TURN_MS) : TURN_MS;
+    // to or from the back cover, or back to shut the front one: the pages are brief, so the cover is not kept waiting
+    const covering = near || (n > 1 && turned.length > BOARD && (turned[BOARD] > 0 || wanted(BOARD) > 0));
+    brief = Boolean(covering);
+    leafMs = covering ? leadMs(n) : n > 1 ? jumpMs(n, TURN_MS) : TURN_MS;
     advance(16); // the first leaf lifts at once, not a frame later
     render();
     run();
@@ -509,7 +538,8 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   function follow(pos) {
     goal = Math.max(0, Math.min(total - 1, pos));
     timed = false;
-    whenRest = null;
+    brief = false;
+    whenRest = whenNear = null;
     pendingAnchor = null;
     const id = order[Math.round(goal)];
     if (id !== current) arrive(id, false);
@@ -545,7 +575,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     // a book still turning is left to finish; letting go then turns one more page
     press.leaf = flying() || reducedMotion() ? null : dir > 0 ? from : from - 1;
     if (press.leaf !== null) {
-      whenRest = null;
+      whenRest = whenNear = null;
       pendingAnchor = null;
     }
     try { book.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
@@ -554,7 +584,11 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   }
 
   function pull(dx) {
-    if (press.pastEnd || press.leaf === null) return;
+    if (press.pastEnd) {
+      if (!press.gone && -dx >= PAST_END_MIN) { press.gone = true; onPastEnd?.(); }
+      return;
+    }
+    if (press.leaf === null) return;
     const amount = clamp01((-dx * press.dir) / press.travel);
     goal = press.dir > 0 ? press.leaf + amount : press.leaf + 1 - amount;
     timed = false;
@@ -567,10 +601,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     press = null;
     book.classList.remove("is-grabbing");
     if (!was?.dir) return;
-    if (was.pastEnd) {
-      if (!cancelled && was.x - e.clientX >= SWIPE_MIN) onPastEnd?.();
-      return;
-    }
+    if (was.pastEnd) return; // it went when it became a swipe (see pull)
     const dx = e.clientX - was.x;
     const along = -dx * was.dir;
     const quick = e.timeStamp - was.at < 900;
@@ -581,6 +612,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     goal = order.indexOf(to);
     timed = true;
     leafMs = TURN_MS;
+    brief = false;
     if (to !== current) arrive(to, false);
     run();
   }

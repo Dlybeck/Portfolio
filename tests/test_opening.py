@@ -82,7 +82,7 @@ def test_desktop_opening_is_one_swing_on_the_spine_with_the_book_sliding_at_the_
     assert page.locator(".nb-tabs").is_visible()
 
 
-def test_the_opening_takes_under_a_second_with_an_ease_in_out(browser_page) -> None:
+def test_the_opening_takes_about_a_quick_page_turn_and_is_off_the_mark_at_once(browser_page) -> None:
     page = start(browser_page, "/", DESKTOP)
     page.evaluate(WATCH)
     page.locator(".cover-open").click(no_wait_after=True)
@@ -90,16 +90,16 @@ def test_the_opening_takes_under_a_second_with_an_ease_in_out(browser_page) -> N
 
     opening = [x for x in s if x["opening"]]
     span = opening[-1]["t"] - opening[0]["t"]
-    assert 650 <= span <= 950, span
+    assert 350 <= span <= 650, span
     angles = []  # (time, degrees)
     for x in opening:
         if x["leaf"] and "matrix3d" in x["leaf"]["transform"]:
             import math
             angles.append((x["t"], math.degrees(math.acos(max(-1, min(1, float(x["leaf"]["transform"].strip("matrix3d()").split(",")[0])))))))
-    # ease-in-out: symmetric, so the cover is about half way round (90 degrees) half way through the time
+    # quick off the mark, easing to rest: well past half way round (90 degrees) half way through the time
     middle = opening[0]["t"] + span / 2
     halfway = min(angles, key=lambda a: abs(a[0] - middle))[1]
-    assert 60 < halfway < 120, halfway
+    assert 105 < halfway < 165, halfway
 
 
 def test_desktop_closing_is_the_same_move_in_reverse(browser_page) -> None:

@@ -67,9 +67,15 @@ def test_a_drag_pushed_back_to_where_it_began_does_not_turn(browser_page) -> Non
 def test_a_tab_jump_turns_several_pages_at_once(browser_page) -> None:
     page = open_at(browser_page, "/#contents")
 
-    page.locator('.nb-tab[data-section="say"]').click()
-    page.wait_for_timeout(350)
-    assert page.locator(LEAVES).count() >= 3
+    # the pages before the back cover are brief, so count the most that are ever in the air rather than looking at one instant
+    most = page.evaluate("""async (leaves) => {
+      document.querySelector('.nb-tab[data-section="say"]').click();
+      let most = 0;
+      for (const t0 = performance.now(); performance.now() - t0 < 500; await new Promise(requestAnimationFrame))
+        most = Math.max(most, document.querySelectorAll(leaves).length);
+      return most;
+    }""", LEAVES)
+    assert most >= 3
     page.wait_for_timeout(1200)
     assert page.locator(LEAVES).count() == 0
     assert current(page) == "say"

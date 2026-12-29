@@ -9,6 +9,11 @@ import { stickersHtml, wireStickers } from "./stickers/index.js?v=3";
 // It is defined once, in notebook.css, as --nb-open-ms and --nb-open-ease; the cover reads the same values.
 // On desktop one frame loop (swing.js) drives the cover, the book's slide and the brown back board together.
 const FADE_MS = 260; // with reduced motion the cover fades instead of swinging
+// A phone's spine is the screen's edge, so past upright the cover cannot be seen. It swings only this far, and the whole
+// swing is on screen: a cover coming back shows at once, and one opening does not vanish half way through its time.
+const PHONE_OPEN_DEG = -96;
+const SWIPE_OPEN = 12; // px: a press on the cover that moves left this far is a swipe (a tap opens it too)
+const SWIPE_BACK = 40; // px to the right: round to the back cover
 
 /**
  * @param {object} o
@@ -24,8 +29,8 @@ export function createCover({ root, book, phone, onTap, onSwipeBack }) {
   let moving = 0;
   let closed = false;
   const css = getComputedStyle(root);
-  const OPEN_MS = parseFloat(css.getPropertyValue("--nb-open-ms")) || 800;
-  const SWING = css.getPropertyValue("--nb-open-ease").trim() || "cubic-bezier(0.65, 0, 0.35, 1)";
+  const OPEN_MS = parseFloat(css.getPropertyValue("--nb-open-ms")) || 420;
+  const SWING = css.getPropertyValue("--nb-open-ease").trim() || "cubic-bezier(0.3, 0.2, 0.35, 1)";
   const swing = phone ? null : createSwing({ book, back: book.querySelector(".nb-back"), ease: easeFrom(SWING), ms: OPEN_MS });
   // While the cover is shut, what lies under it must not be reachable by keyboard or screen reader.
   const covered = () => book.querySelectorAll(":scope > .nb-page, :scope > .nb-ear");
@@ -53,23 +58,29 @@ export function createCover({ root, book, phone, onTap, onSwipeBack }) {
     book.append(leaf);
     wireStickers(front);
 
-    // A swipe to the left opens the cover wherever it ends; one that starts on a sticker belongs to the sticker.
-    let startX = null;
+    // A swipe to the left opens the cover as soon as it is one, without waiting for the hand to lift; one that starts on a
+    // sticker belongs to the sticker.
+    let start = null;
     let onSticker = false;
-    let swipedBack = false; // the click that follows a swipe back is not a tap
-    leaf.addEventListener("pointerdown", (e) => { swipedBack = false; onSticker = Boolean(e.target.closest(".wd")); startX = onSticker ? null : e.clientX; }, true);
-    leaf.addEventListener("pointerup", (e) => {
-      const swiped = startX !== null && e.clientX - startX < -30;
-      swipedBack = startX !== null && e.clientX - startX > 60;
-      startX = null;
-      if (swiped) onTap();
-      else if (swipedBack) onSwipeBack?.();
-    }, true);
+    let swiped = false; // the click that follows a swipe is not a tap
+    const swipe = (e) => {
+      if (!start) return;
+      const dx = e.clientX - start.x;
+      if (Math.abs(dx) < Math.abs(e.clientY - start.y)) return;
+      if (dx > -SWIPE_OPEN && dx < SWIPE_BACK) return;
+      start = null;
+      swiped = true;
+      if (dx < 0) onTap(); else onSwipeBack?.();
+    };
+    leaf.addEventListener("pointerdown", (e) => { swiped = false; onSticker = Boolean(e.target.closest(".wd")); start = onSticker ? null : { x: e.clientX, y: e.clientY }; }, true);
+    leaf.addEventListener("pointermove", swipe, true);
+    leaf.addEventListener("pointerup", (e) => { swipe(e); start = null; }, true);
+    leaf.addEventListener("pointercancel", () => { start = null; }, true);
     leaf.addEventListener("pointerdown", (e) => e.stopPropagation());
     leaf.addEventListener("pointerup", (e) => e.stopPropagation());
     leaf.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (!onSticker && !swipedBack) onTap(); // a press that began on a sticker and ended elsewhere is not a tap on the cover
+      if (!onSticker && !swiped) onTap(); // a press that began on a sticker and ended elsewhere is not a tap on the cover
     });
 
     if (!swingShut) return;
@@ -83,7 +94,7 @@ export function createCover({ root, book, phone, onTap, onSwipeBack }) {
     }
     // closing is the opening played backwards: the leaf starts lying open on the left and swings shut on its spine
     inMotion(OPEN_MS);
-    if (phone) tuck(leaf, -180, 0, OPEN_MS, SWING).onfinish = (e) => e.target.cancel();
+    if (phone) tuck(leaf, PHONE_OPEN_DEG, 0, OPEN_MS, SWING).onfinish = (e) => e.target.cancel();
     else swing.run(leaf, 1, 0);
   }
 
@@ -124,7 +135,7 @@ export function createCover({ root, book, phone, onTap, onSwipeBack }) {
       }
       inMotion(OPEN_MS);
       if (phone) {
-        tuck(gone, 0, -180, OPEN_MS, SWING);
+        tuck(gone, 0, PHONE_OPEN_DEG, OPEN_MS, SWING);
         timer = setTimeout(() => gone.remove(), OPEN_MS + 30);
       } else swing.run(gone, 0, 1, () => gone.remove());
     },

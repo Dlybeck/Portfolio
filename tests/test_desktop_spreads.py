@@ -39,13 +39,13 @@ def test_school_gives_each_side_of_its_spread_real_content() -> None:
     assert notebook.client_data()["pages"]["school"]["split"] == 2
 
 
-def test_opening_and_closing_share_one_ease_in_out_curve_and_duration() -> None:
+def test_opening_and_closing_share_one_curve_and_duration() -> None:
     css = (ROOT / "static/css/notebook/notebook.css").read_text()
     js = (ROOT / "static/js/notebook/cover.js").read_text()
     tabs = (ROOT / "static/css/notebook/tabs.css").read_text()
 
-    assert "--nb-open-ease: cubic-bezier(0.65, 0, 0.35, 1);" in css
-    assert "--nb-open-ms: 800ms;" in css
+    assert "--nb-open-ease: cubic-bezier(0.3, 0.2, 0.35, 1);" in css
+    assert "--nb-open-ms: 420ms;" in css
     # the book's slide and the back board's clip are not CSS transitions: one frame loop (swing.js) sets them with the cover
     assert "transition: transform var(--nb-open-ms)" not in css and "transition: clip-path" not in css
     band = css.split(".nb-band {")[1].split("}")[0]

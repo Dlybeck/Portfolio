@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 SIZES = [(1440, 900), (1024, 768), (1920, 1080)]  # the board has to track the cover at every desktop size
-OPEN_MS = 800
+OPEN_MS = 420
 FRAME_MS = 16
 
 # the cover's drawn edge and the board's visible edge, in page px, read from the real boxes
@@ -86,7 +86,7 @@ def test_the_back_board_edge_follows_the_cover_edge_through_the_whole_opening(pa
 
     check(shots)
     opens = [s["open"] for s in shots if s["coverEdge"] is not None]
-    assert opens == sorted(opens) and 0.4 < shots[2]["open"] < 0.6  # ease-in-out: half way at half the time
+    assert opens == sorted(opens) and 0.65 < shots[2]["open"] < 0.85  # quick off the mark: three quarters there at half time
     # at 75% the cover has crossed 90 degrees and lies over the left half: the board has to be out there with it
     assert shots[3]["coverEdge"] < shots[3]["spine"] - 100 and shots[3]["boardEdge"] < shots[3]["spine"] - 100
     page.clock.run_for(100)
@@ -101,7 +101,7 @@ def test_the_back_board_edge_follows_the_cover_edge_through_the_whole_closing(pa
 
     check(shots)
     opens = [s["open"] for s in shots]
-    assert opens == sorted(opens, reverse=True) and 0.4 < shots[2]["open"] < 0.6
+    assert opens == sorted(opens, reverse=True) and 0.15 < shots[2]["open"] < 0.35
     assert shots[1]["coverEdge"] < shots[1]["spine"]  # at 25% the cover is still lying over the left half
     page.clock.run_for(100)
     shut = page.evaluate("getComputedStyle(document.querySelector('.nb-back')).clipPath")

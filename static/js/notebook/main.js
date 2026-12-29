@@ -1,14 +1,14 @@
 // Starts the notebook: picks phone or desktop, builds the book, the wheel and the cover,
 // and keeps the address bar in step with the page that is showing.
 
-import { createBook } from "./book.js?v=6";
-import { createCover } from "./cover.js?v=7";
+import { createBook } from "./book.js?v=7";
+import { createCover } from "./cover.js?v=8";
 import { enhance, settled } from "./media.js";
 import { createTabs } from "./tabs.js?v=2";
-import { createWheel } from "./wheel.js?v=7";
+import { createWheel } from "./wheel.js?v=8";
 import { createWheelTip } from "./wheel-tip.js?v=1";
 import { watchScroll } from "./scroll.js?v=1";
-import { hasSeenOpening, liftCornerOnce, playOpening, rememberOpening } from "./opening.js?v=1";
+import { hasSeenOpening, liftCornerOnce, playOpening, rememberOpening } from "./opening.js?v=2";
 import { reducedMotion } from "./motion.js";
 
 const root = document.getElementById("notebook");
@@ -101,7 +101,7 @@ function mount(initial) {
     flip?.finish();
     if (reducedMotion()) { change(); return; }
     const half = (from, to, easing) => book.book.animate([{ scale: `${from} 1` }, { scale: `${to} 1` }], { duration: FLIP_MS, easing, fill: "forwards" });
-    let animation = half(1, 0, "ease-in");
+    let animation = half(1, 0, "cubic-bezier(0.3, 0.2, 0.8, 0.8)");
     let changed = false;
     const swap = () => { if (!changed) { changed = true; change(); } };
     const done = () => { animation.cancel(); flip = null; };
@@ -138,7 +138,7 @@ function mount(initial) {
     if (!cover.closed && !turnedBack) return;
     if (cover.closed) {
       cover.open();
-      if (fromWheel) book.hold(400); // the first pages follow the cover over, not through it
+      if (fromWheel) book.hold(200); // the first pages follow the cover over, not through it
     }
     if (!fromWheel) wheel.sync(book.current);
     if (here() !== addressOf(book.current)) remember(book.current, fromWheel ? input : null);
@@ -158,7 +158,7 @@ function mount(initial) {
     if (book.current === book.order[0] && book.still) shut();
     else {
       closing = true;
-      book.turn(book.order[0], { silent: true, then: shut });
+      book.turn(book.order[0], { silent: true, near: shut });
     }
     if (!fromWheel) wheel.sync("cover");
     if (push) remember(null, fromWheel ? input : null);

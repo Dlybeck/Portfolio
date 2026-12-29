@@ -1,14 +1,27 @@
 // The book: puts the server-written pages onto one page (phone) or a two-page spread (desktop)
-// and turns them. Several leaves can be in the air at once, so a fast wheel riffles through the book.
+// and turns them.
+//
+// There is one leaf between each pair of neighbouring views, and each has a turn amount from 0 (not lifted) to 1 (landed).
+// Everything that turns pages (the wheel, a drag, a corner, a tab, Back) only says where the book should be; one frame loop
+// moves the leaves there. So a page never changes without a leaf turning over it, and when several are in the air they keep
+// an even distance, a fan, and never pass through each other.
 
 import { insideCover } from "./inside.js?v=2";
-import { el, reducedMotion, tuck } from "./motion.js";
+import { el, reducedMotion, tuckScale } from "./motion.js";
 
-const TURN_MS = 720;
-const EASE = "cubic-bezier(0.4, 0.1, 0.3, 1)";
-const MAX_IN_AIR = 8;
-const SWIPE_MIN = 56; // px sideways
-const SWIPE_RATIO = 2; // and at least twice as far sideways as up or down
+const TURN_MS = 720; // one page, turned by itself
+const JUMP_MS = 850; // about how long a jump over many pages takes, however many there are
+const LEAF_MIN_MS = 260; // no leaf in a fan turns faster than this
+const FOLLOW_MAX_MS = 420; // the slowest a leaf trails the wheel
+const SPACING = 0.26; // how far ahead a leaf must be before the next one lifts (so at most four are in the air)
+const SWIPE_MIN = 56; // px sideways: a quick stroke this long turns the page
+const DRAG_START = 8; // px before a press becomes a drag
+const DRAG_RATIO = 1.5; // and it must go this much further sideways than up or down
+const COMMIT = 0.35; // a slow drag turns the page if it is let go past this much of the turn
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const ease = (u) => (1 - Math.cos(Math.PI * u)) / 2;
+const uneased = (d) => Math.acos(1 - 2 * clamp01(d)) / Math.PI;
 
 /**
  * @param {object} o
@@ -19,8 +32,9 @@ const SWIPE_RATIO = 2; // and at least twice as far sideways as up or down
  * @param {(id: string) => void} o.onView  called when a page is showing
  * @param {(side: HTMLElement) => void} [o.onFill]  a page was written onto a side of the book
  * @param {(sides: HTMLElement[]) => void} [o.onSettled]  the book has stopped turning
+ * @param {(e: PointerEvent) => boolean} [o.canDrag]  false while the pages may not be dragged (the cover is shut)
  */
-export function createBook({ root, data, sources, mode, onView, onFill, onSettled }) {
+export function createBook({ root, data, sources, mode, onView, onFill, onSettled, canDrag = () => true }) {
   const phone = mode === "phone";
   const order = phone ? data.phone : data.desktop;
   const total = order.length;
@@ -32,7 +46,6 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
        ${phone
          ? `<div class="nb-page one"><div class="nb-in" role="region" tabindex="0"></div></div>`
          : `<div class="nb-page l"><div class="nb-in" role="region" tabindex="0"></div></div><div class="nb-page r"><div class="nb-in" role="region" tabindex="0"></div></div><div class="nb-gutter"></div>`}
-       <div class="nb-leaf"><div class="face front"></div><div class="face back"></div></div>
        <div class="nb-band"></div>
        <span class="nb-pn lft"></span><span class="nb-pn rgt"></span>
        <button type="button" class="nb-ear prev" aria-label="Previous page"></button>
@@ -50,12 +63,19 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   const prev = book.querySelector(".prev");
   const next = book.querySelector(".next");
   const hint = book.querySelector(".nb-hint-flip");
-  book.querySelector(".nb-leaf").remove(); // leaves are made on demand
 
-  let current = null;
-  let seq = 0;
-  let inAir = 0;
-  const sideSeq = { L: 0, R: 0 };
+  let current = null; // the page the visitor is on, or is heading to
+  const turned = new Array(total - 1).fill(0); // one entry per leaf, 0 to 1; never larger than the one before it
+  const leaves = new Map(); // leaf number -> its element, while it is in the air
+  const stash = new Map(); // "side:page" -> a page taken off the book mid-turn, so turning back finds it as it was
+  let goal = 0; // where the book should be, in pages (a fraction while the wheel is between two)
+  let timed = true; // a turn of its own (eased), or trailing the wheel
+  let leafMs = TURN_MS;
+  let raf = 0;
+  let lastFrame = 0;
+  let holdUntil = 0;
+  let pendingAnchor = null;
+  let whenRest = null;
 
   // ---------- which page is on which side ----------
   /** The list pages are not spreads on desktop: a list folds into its first story. */
@@ -103,13 +123,24 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     for (const slot of scope.querySelectorAll("[data-pg-for]")) slot.textContent = `p.${numberOf(slot.dataset.pgFor)}`;
   }
 
-  function fill(side, page) {
+  const flying = () => leaves.size > 0 || raf !== 0;
+
+  /** Put a view's page on one side of the book. */
+  function fill(side, id) {
     const target = side === "L" ? inL : inR;
     stopWatching(target);
+    const old = target.firstElementChild;
+    if (old && shown[side]) stash.set(`${side}:${shown[side]}`, { page: old, seen: scrollOf(target) });
+    const kept = stash.get(`${side}:${id}`);
+    stash.delete(`${side}:${id}`);
+    const parts = kept ? null : compose(id);
+    const page = kept ? kept.page : parts[side === "L" ? 0 : 1];
     target.replaceChildren(page);
     target.scrollTop = 0;
     numberSlots(target);
-    onFill?.(target);
+    if (kept) restoreScroll(target, kept.seen);
+    else onFill?.(target);
+    sideChrome(side, id);
     settleSoon();
   }
 
@@ -117,7 +148,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   let settleTimer = 0;
   function settleSoon() {
     clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => { if (inAir === 0) onSettled?.([inL, inR]); }, 320);
+    settleTimer = setTimeout(() => { if (!flying()) onSettled?.([inL, inR]); }, 320);
   }
 
   /** A copy of a page for a turning leaf: pictures and text only, no live 3D models. */
@@ -140,8 +171,6 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
       // one page: its number and which corners it has
       const i = order.indexOf(id);
       pnR.textContent = `p.${i + 1} of ${total}`;
-      prev.disabled = i <= 0;
-      next.disabled = i >= total - 1;
       return;
     }
     const layout = data.pages[id].layout;
@@ -154,8 +183,8 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     }
   }
 
-  /** The book-wide state of a view; pass { sides: false } when a turn will update each side as its page changes. */
-  function chrome(id, { sides = true } = {}) {
+  /** The book-wide state of a view. What belongs to one side follows the page on that side (see sideChrome). */
+  function chrome(id) {
     const i = order.indexOf(id);
     root.dataset.page = id;
     root.dispatchEvent(new CustomEvent("nb:view", { detail: id }));
@@ -164,14 +193,8 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     inL.setAttribute("aria-label", phone ? title : layout === "front" ? "Inside front cover" : `${title}, left page`);
     inR?.setAttribute("aria-label", layout === "back" ? "Inside back cover" : `${title}, right page`);
     root.classList.toggle("is-turned", i > 0);
-    if (!phone) {
-      prev.disabled = i <= 0;
-      next.disabled = i >= total - 1;
-    }
-    if (sides) {
-      sideChrome("L", id);
-      sideChrome("R", id);
-    }
+    prev.disabled = i <= 0;
+    next.disabled = i >= total - 1;
   }
 
   /**
@@ -243,122 +266,198 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     status.textContent = `${data.pages[id].title}, page ${order.indexOf(id) + 1} of ${total}`;
   }
 
-  function paint(id, anchor) {
-    const [l, r] = compose(id);
-    fill("L", l);
-    if (r) fill("R", r);
-    chrome(id);
-    scrollToAnchor(anchor);
+  // ---------- the leaves ----------
+  /** A face of a leaf is a whole page: its content, scrolled where the real page is, and its own folio and corner fold. */
+  function dress(faceEl, side, id, placed) {
+    const wrapper = el("div", "nb-in");
+    const live = side === "L" ? inL : inR;
+    const kept = stash.get(`${side}:${id}`);
+    let page;
+    let seen = null;
+    if (shown[side] === id) {
+      page = lookalike(live.firstElementChild);
+      seen = scrollOf(live);
+    } else if (kept) {
+      page = lookalike(kept.page);
+      seen = kept.seen;
+    } else {
+      page = compose(id)[side === "L" ? 0 : 1];
+    }
+    numberSlots(page);
+    wrapper.append(page);
+    if (shown[side] !== id && !kept) onFill?.(wrapper); // a page not yet on the book gets its swipe rows and predictor now, not when it lands
+    faceEl.append(wrapper, ...pageChrome(side, id));
+    if (seen) placed.push(() => restoreScroll(wrapper, seen));
   }
 
-  // ---------- turning ----------
-  /**
-   * Turn to a page. A normal turn takes TURN_MS; the wheel passes a shorter time while it spins,
-   * so each page it passes flips live.
-   */
-  function turn(to, { duration = TURN_MS, anchor, silent = false } = {}) {
-    const id = normalize(to);
-    if (id === current) {
-      if (anchor) scrollToAnchor(anchor);
-      else for (const scroller of [inL, inR]) scroller?.scrollTo({ top: 0, behavior: "instant" });
-      return;
-    }
-    const forward = current === null || order.indexOf(id) > order.indexOf(current);
-    const from = current;
-    current = id;
-    hint.style.opacity = 0;
-    if (!silent) onView(id);
-    announce(id);
-
-    if (from === null || reducedMotion() || duration <= 0 || inAir >= MAX_IN_AIR) {
-      seq += 1;
-      sideSeq.L = sideSeq.R = seq;
-      paint(id, anchor);
-      return;
-    }
-
-    const mine = ++seq;
-    const [nl, nr] = compose(id);
-    // A face of the leaf is a whole page: its content, scrolled where the real page is, and its own folio and corner fold.
-    const placed = [];
-    const dress = (faceEl, page, side, pageId, seen, fresh = false) => {
-      const wrapper = el("div", "nb-in");
-      numberSlots(page);
-      wrapper.append(page);
-      if (fresh) onFill?.(wrapper); // a page not yet on the book gets its swipe rows and predictor now, not when it lands
-      faceEl.append(wrapper, ...pageChrome(side, pageId));
-      if (seen) placed.push(() => restoreScroll(wrapper, seen));
-    };
+  /** Leaf k lies between page k and page k + 1. */
+  function makeLeaf(k) {
     const leaf = el("div", "nb-leaf is-flying is-riffle");
     const front = el("div", "face front");
     const back = el("div", "face back");
     leaf.append(front, back);
-    let startSide = null;
-    let landSide = null;
-    let angleFrom = 0;
-    let angleTo = -180;
-    const oldL = lookalike(inL.firstElementChild);
-    const oldR = inR && lookalike(inR.firstElementChild);
-    const seenL = scrollOf(inL);
-    const seenR = inR && scrollOf(inR);
-    const was = { ...shown };
-
+    const placed = [];
     if (phone) {
       Object.assign(leaf.style, { left: 0, right: 0, transformOrigin: "left center" });
-      if (forward) {
-        dress(front, oldL, "L", was.L, seenL);
-        startSide = "L";
-      } else {
-        dress(front, nl, "L", id, null, true);
-        landSide = "L";
-        angleFrom = -180;
-        angleTo = 0;
-      }
-    } else if (forward) {
+      dress(front, "L", order[k], placed);
+    } else {
       Object.assign(leaf.style, { left: "50%", right: 0, transformOrigin: "left center" });
       front.classList.add("r-face");
-      dress(front, oldR, "R", was.R, seenR);
-      dress(back, nl, "L", id, null, true);
-      startSide = "R";
-      landSide = "L";
-    } else {
-      Object.assign(leaf.style, { left: 0, right: "50%", transformOrigin: "right center" });
-      dress(front, oldL, "L", was.L, seenL);
-      back.classList.add("r-face");
-      dress(back, nr, "R", id, null, true);
-      startSide = "L";
-      landSide = "R";
-      angleTo = 180;
-    }
-    leaf.style.zIndex = forward ? 60 - (mine % 50) : 10 + (mine % 50);
-
-    chrome(id, { sides: false });
-    if (startSide) {
-      sideSeq[startSide] = mine;
-      fill(startSide, startSide === "L" ? nl : nr);
-      sideChrome(startSide, id);
+      dress(front, "R", order[k], placed);
+      dress(back, "L", order[k + 1], placed);
     }
     book.append(leaf);
     for (const place of placed) place();
-    inAir += 1;
-    leaf.style.transform = `rotateY(${angleFrom}deg)`;
-    void leaf.offsetWidth;
-    if (phone) tuck(leaf, angleFrom, angleTo, duration, EASE);
-    else {
-      leaf.style.transition = `transform ${duration}ms ${EASE}`;
-      leaf.style.transform = `rotateY(${angleTo}deg)`;
+    leaves.set(k, leaf);
+    return leaf;
+  }
+
+  /** Draw the book as `turned` says: the leaves in the air, and under them the pages they have left or are about to cover. */
+  function render() {
+    let landed = 0;
+    while (landed < turned.length && turned[landed] >= 1) landed += 1;
+    let lifted = landed;
+    while (lifted < turned.length && turned[lifted] > 0) lifted += 1;
+    // leaves first: a new one copies the page it lifts off before that side is rewritten
+    for (let k = landed; k < lifted; k++) {
+      const leaf = leaves.get(k) ?? makeLeaf(k);
+      const angle = -180 * turned[k];
+      leaf.style.transform = phone ? `rotateY(${angle}deg) scaleX(${tuckScale(angle)})` : `rotateY(${angle}deg)`;
+      leaf.style.zIndex = turned[k] < 0.5 ? 40 - k : 20 + k; // the top of the right-hand stack, then of the left-hand one
     }
-    setTimeout(() => {
-      if (landSide && mine > sideSeq[landSide]) {
-        sideSeq[landSide] = mine;
-        fill(landSide, landSide === "L" ? nl : nr);
-        sideChrome(landSide, id);
-      }
+    if (phone) {
+      if (shown.L !== order[lifted]) fill("L", order[lifted]);
+    } else {
+      if (shown.L !== order[landed]) fill("L", order[landed]);
+      if (shown.R !== order[lifted]) fill("R", order[lifted]);
+    }
+    for (const [k, leaf] of leaves) {
+      if (k >= landed && k < lifted) continue;
       leaf.remove();
-      inAir -= 1;
-      settleSoon();
-      if (mine === seq) scrollToAnchor(anchor);
-    }, duration + 30);
+      leaves.delete(k);
+    }
+  }
+
+  const wanted = (k) => clamp01(goal - k);
+  const unfinished = () => turned.reduce((n, t, k) => n + (Math.abs(wanted(k) - t) > 1e-4 ? 1 : 0), 0);
+  const jumpMs = (n, slowest) => Math.max(LEAF_MIN_MS, Math.min(slowest, JUMP_MS / (1 + SPACING * Math.max(0, n - 1))));
+
+  /** Move every leaf towards where it should be by `dt` ms. */
+  function advance(dt) {
+    const ms = timed ? leafMs : jumpMs(unfinished(), FOLLOW_MAX_MS);
+    // an eased turn is stepped in time (and drawn eased); trailing the wheel is stepped in the turn itself
+    const toStep = timed ? uneased : (d) => d;
+    const fromStep = timed ? ease : (d) => d;
+    const by = dt / ms;
+    // forwards, lowest first: a leaf may only go as far as the one before it allows
+    for (let k = 0; k < turned.length; k++) {
+      const to = wanted(k);
+      if (to <= turned[k]) continue;
+      const ahead = k === 0 || turned[k - 1] >= 1 ? 1 : Math.max(0, toStep(turned[k - 1]) - SPACING);
+      const u = Math.min(toStep(turned[k]) + by, toStep(to), Math.max(toStep(turned[k]), ahead));
+      turned[k] = u >= toStep(to) - 1e-4 ? to : fromStep(u);
+    }
+    // backwards, highest first
+    for (let k = turned.length - 1; k >= 0; k--) {
+      const to = wanted(k);
+      if (to >= turned[k]) continue;
+      const behind = k === turned.length - 1 || turned[k + 1] <= 0 ? 0 : Math.min(1, toStep(turned[k + 1]) + SPACING);
+      const u = Math.max(toStep(turned[k]) - by, toStep(to), Math.min(toStep(turned[k]), behind));
+      turned[k] = u <= toStep(to) + 1e-4 ? to : fromStep(u);
+    }
+    // close enough to count as finished (see unfinished) is finished: a leaf left a hair off would never be cleared away
+    for (let k = 0; k < turned.length; k++) if (Math.abs(wanted(k) - turned[k]) <= 1e-4) turned[k] = wanted(k);
+  }
+
+  function frame(now) {
+    const dt = Math.max(0, Math.min(34, now - lastFrame)); // a slow frame slows the turn a little instead of skipping part of it
+    lastFrame = now;
+    if (now >= holdUntil) advance(dt);
+    render();
+    if (unfinished()) { raf = requestAnimationFrame(frame); return; }
+    raf = 0;
+    rest();
+  }
+  function run() {
+    if (raf) return;
+    lastFrame = performance.now();
+    raf = requestAnimationFrame(frame);
+  }
+  function halt() {
+    cancelAnimationFrame(raf);
+    raf = 0;
+  }
+
+  /** The book is where it was asked to be. */
+  function rest() {
+    if (leaves.size) return; // held between two pages by the wheel
+    stash.clear();
+    scrollToAnchor(pendingAnchor);
+    pendingAnchor = null;
+    settleSoon();
+    const then = whenRest;
+    whenRest = null;
+    then?.();
+  }
+
+  /** Everything where `goal` says, with no turning. */
+  function snap() {
+    halt();
+    for (let k = 0; k < turned.length; k++) turned[k] = wanted(k);
+    render();
+    rest();
+  }
+
+  function arrive(id, silent) {
+    current = id;
+    hint.style.opacity = 0;
+    if (!silent) onView(id);
+    announce(id);
+    chrome(id);
+  }
+
+  // ---------- turning ----------
+  /** Turn to a page, leafing through every page on the way. */
+  function turn(to, { duration, anchor, silent = false, then = null } = {}) {
+    const id = normalize(to);
+    const first = current === null;
+    whenRest = then;
+    pendingAnchor = anchor ?? null;
+    if (id === current && goal === order.indexOf(id)) {
+      if (!flying()) {
+        if (!anchor) for (const scroller of [inL, inR]) scroller?.scrollTo({ top: 0, behavior: "instant" });
+        rest();
+      }
+      return;
+    }
+    goal = order.indexOf(id);
+    timed = true;
+    holdUntil = 0;
+    if (id !== current) arrive(id, silent);
+    if (first || reducedMotion() || duration === 0) {
+      stash.clear();
+      shown.L = shown.R = null;
+      for (const scroller of [inL, inR]) scroller?.replaceChildren();
+      snap();
+      return;
+    }
+    const n = unfinished();
+    leafMs = n > 1 ? jumpMs(n, TURN_MS) : TURN_MS;
+    advance(16); // the first leaf lifts at once, not a frame later
+    render();
+    run();
+  }
+
+  /** The wheel is at `pos` (in pages, between two of them while it moves): the pages go with it. */
+  function follow(pos) {
+    goal = Math.max(0, Math.min(total - 1, pos));
+    timed = false;
+    whenRest = null;
+    pendingAnchor = null;
+    const id = order[Math.round(goal)];
+    if (id !== current) arrive(id, false);
+    if (reducedMotion()) { goal = Math.round(goal); snap(); return; }
+    run();
   }
 
   const step = (d) => {
@@ -368,37 +467,119 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   prev.addEventListener("click", () => step(-1));
   next.addEventListener("click", () => step(1));
 
-  // swipe the page sideways to turn it (the corners and the wheel do the same)
-  let start = null;
-  // a swipe that starts on a swipe row, a model, a video or a field belongs to that thing, not the book
-  const OWN_GESTURE = "[data-slides], model-viewer, video, select, input, button.slides-prev, button.slides-next, .nb-tab";
-  // Only a single finger can swipe: a second finger (a pinch or a two-finger drag) is a non-primary pointer and cancels it.
+  // ---------- dragging a page ----------
+  // Press on a page and pull it sideways: the leaf follows the hand. Let go past COMMIT, or flick, and it goes over;
+  // otherwise it falls back.
+  let press = null;
+  // a drag that starts on a swipe row, a model, a video or a field belongs to that thing, not the book
+  const OWN_GESTURE = "[data-slides], model-viewer, video, select, input, button.slides-prev, button.slides-next, .nb-tab, .nb-leaf.cover";
+
+  function lift(e, dx) {
+    const dir = dx < 0 ? 1 : -1;
+    const from = order.indexOf(current);
+    if (!order[from + dir]) return;
+    press.dir = dir;
+    press.travel = book.offsetWidth * (phone ? 0.8 : 0.45);
+    // a book still turning is left to finish; letting go then turns one more page
+    press.leaf = flying() || reducedMotion() ? null : dir > 0 ? from : from - 1;
+    if (press.leaf !== null) {
+      whenRest = null;
+      pendingAnchor = null;
+    }
+    try { book.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+    book.classList.add("is-grabbing");
+    getSelection()?.removeAllRanges();
+  }
+
+  function pull(dx) {
+    if (press.leaf === null) return;
+    const amount = clamp01((-dx * press.dir) / press.travel);
+    goal = press.dir > 0 ? press.leaf + amount : press.leaf + 1 - amount;
+    timed = false;
+    turned[press.leaf] = wanted(press.leaf);
+    render();
+  }
+
+  function letGo(e, cancelled) {
+    const was = press;
+    press = null;
+    book.classList.remove("is-grabbing");
+    if (!was?.dir) return;
+    const dx = e.clientX - was.x;
+    const along = -dx * was.dir;
+    const quick = e.timeStamp - was.at < 900;
+    const backing = -(e.clientX - was.lastX) * was.dir < -2; // the hand was on its way back
+    const go = !cancelled && !backing && (along / was.travel >= COMMIT || (quick && along >= SWIPE_MIN));
+    if (was.leaf === null) { if (go) step(was.dir); return; }
+    const to = order[was.dir > 0 ? was.leaf + (go ? 1 : 0) : was.leaf + (go ? 0 : 1)];
+    goal = order.indexOf(to);
+    timed = true;
+    leafMs = TURN_MS;
+    if (to !== current) arrive(to, false);
+    run();
+  }
+
+  // the click that follows a drag is not a click on whatever the drag began on
+  let dragged = false;
+  book.addEventListener("click", (e) => {
+    if (!dragged) return;
+    dragged = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  // Only a single finger can drag: a second finger (a pinch or a two-finger drag) is a non-primary pointer and cancels it.
   book.addEventListener("pointerdown", (e) => {
-    if (!e.isPrimary) { start = null; return; }
-    start = e.target.closest(OWN_GESTURE) ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp };
+    dragged = false;
+    if (!e.isPrimary) { if (press) letGo(e, true); return; }
+    if (e.button || !canDrag(e) || e.target.closest(OWN_GESTURE)) return;
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, at: e.timeStamp, mouse: e.pointerType === "mouse", dir: 0, leaf: null, scroll: false };
   });
-  // The browser takes a gesture that starts moving up or down (it scrolls the page and cancels ours),
-  // so what reaches pointerup here began sideways. Even so, only a clearly horizontal stroke turns the page.
-  book.addEventListener("pointercancel", () => { start = null; });
-  book.addEventListener("pointerup", (e) => {
-    if (!e.isPrimary || !start) return;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    const quick = e.timeStamp - start.at < 900;
-    start = null;
-    if (Math.abs(dx) >= SWIPE_MIN && Math.abs(dx) > Math.abs(dy) * SWIPE_RATIO && quick) step(dx < 0 ? 1 : -1);
-  });
+  const moved = (e) => {
+    if (!press || press.scroll || e.pointerId !== press.id) return;
+    if (e.type === "pointermove" && e.pointerType === "mouse" && !(e.buttons & 1)) { letGo(e, true); return; } // released somewhere we never heard about
+    const dx = e.clientX - press.x;
+    const dy = e.clientY - press.y;
+    if (!press.dir) {
+      if (Math.hypot(dx, dy) < DRAG_START) return;
+      if (Math.abs(dx) < Math.abs(dy) * DRAG_RATIO) { press.scroll = true; return; } // a scroll, or a slanted stroke (kept, so it highlights nothing)
+      lift(e, dx);
+      if (!press.dir) return;
+      dragged = true;
+    }
+    pull(dx);
+    if (Math.abs(e.clientX - press.lastX) > 3) press.lastX = e.clientX;
+  };
+  // The browser takes a gesture that starts moving up or down (it scrolls the page and cancels ours).
+  const up = (e) => { if (press && e.pointerId === press.id) { moved(e); if (press) letGo(e, false); } };
+  const cancel = (e) => { if (press && e.pointerId === press.id) letGo(e, true); };
+  addEventListener("pointermove", moved);
+  addEventListener("pointerup", up);
+  addEventListener("pointercancel", cancel);
+  // A drag must never highlight words or pick up a link or a picture. (A double or triple click still selects.)
+  book.addEventListener("dragstart", (e) => e.preventDefault());
+  let presses = 0;
+  book.addEventListener("mousedown", (e) => { presses = e.detail; });
+  book.addEventListener("selectstart", (e) => { if (press?.mouse && presses < 2) e.preventDefault(); });
 
   return {
     mode,
     order,
     book,
     turn,
+    follow,
     normalize,
     /** Show a page at once, with no turn. */
     show(id, anchor) { turn(id, { duration: 0, anchor, silent: true }); },
+    /** Let nothing lift for a moment (the cover is still swinging over the pages). */
+    hold(ms) { holdUntil = performance.now() + ms; },
     get current() { return current; },
+    /** True when every page is lying flat on the current one. */
+    get still() { return !flying(); },
     destroy() {
+      halt();
+      removeEventListener("pointermove", moved);
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", cancel);
       clearTimeout(settleTimer);
       book.remove();
       status.remove();

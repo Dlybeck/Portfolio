@@ -1,6 +1,6 @@
 // The wheel: one notch per page, plus one before page 1 for the cover.
 // Drag, flick or scroll it. It coasts, eases to a stop and settles on a notch, and every page it
-// passes flips on the way, so a fast spin riffles through the book.
+// passes turns on the way, so a fast spin riffles through the book.
 
 import { el, reducedMotion } from "./motion.js";
 
@@ -20,7 +20,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
  * @param {object} o.data  table of contents
  * @param {string[]} o.order  page ids in turning order for this layout
  * @param {boolean} o.phone
- * @param {{ page(id: string, duration: number, input: number): void, open(input: number): void, close(input: number): void, isClosed(): boolean, current(): string|null }} o.hooks
+ * @param {{ follow(pos: number, input: number): void, open(input: number): void, close(input: number): void, isClosed(): boolean, current(): string|null }} o.hooks
  *   `input` numbers what the visitor did: every turn one spin, drag, click or key press makes carries the same number.
  */
 export function createWheel({ root, data, order, phone, hooks }) {
@@ -59,6 +59,7 @@ export function createWheel({ root, data, order, phone, hooks }) {
   let raf = 0;
   let lastFrame = 0;
   let shown = COVER; // the notch the book is showing
+  let sent = COVER; // the last position the book was told
   let quiet = false; // something else turned the page; glide without flipping again
   let lastInput = 0;
   let scrollAcc = 0;
@@ -89,20 +90,21 @@ export function createWheel({ root, data, order, phone, hooks }) {
     dial.setAttribute("aria-valuetext", `${info.title}, page ${i + 1}`);
   }
 
+  /** Tell the book where the wheel is: the pages go with it, part of the way when the wheel is part of the way. */
   function flipTo() {
     const i = nearest(pos);
-    if (i === shown) return;
-    if (quiet) { shown = i; return; }
-    const duration = clamp(700 - Math.abs(speed) * 38, 230, 700);
-    const dir = i > shown ? 1 : -1;
-    while (shown !== i) {
-      shown += dir;
-      const by = aimedBy.get(shown) ?? input;
-      aimedBy.delete(shown); // one press, one page
-      if (shown < 0) { hooks.close(by); continue; }
-      if (shown === 0 && dir > 0 && hooks.isClosed()) { hooks.open(by); continue; }
-      hooks.page(order[shown], duration, by);
+    if (quiet) { shown = i; sent = pos; return; }
+    const by = aimedBy.get(i) ?? input;
+    if (i !== shown) {
+      aimedBy.delete(i); // one press, one page
+      const was = shown;
+      shown = i;
+      if (i < 0) { sent = pos; hooks.close(by); return; }
+      if (was < 0 && hooks.isClosed()) hooks.open(by);
     }
+    if (i < 0 || pos === sent) return;
+    sent = pos;
+    hooks.follow(clamp(pos, 0, count - 1), by);
   }
 
   function frame(t) {

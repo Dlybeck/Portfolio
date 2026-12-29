@@ -32,9 +32,9 @@ LIVE = "(side) => {" + HELPERS + """
 CASES = [
     ("forward off the first spread", "/#contents", ".nb-ear.next", ".face.back", "l"),
     ("forward, a split spread", "/jobs", ".nb-ear.next", ".face.back", "l"),
-    ("back onto a project", "/projects/nba_predictions", ".nb-ear.prev", ".face.back", "r"),
-    ("back onto the work page", "/education/college", ".nb-ear.prev", ".face.back", "r"),
-    ("back onto the first spread", "/projects/websites/scribblescan", ".nb-ear.prev", ".face.back", "r"),
+    ("back onto a project", "/projects/nba_predictions", ".nb-ear.prev", ".face.front", "r"),
+    ("back onto the work page", "/education/college", ".nb-ear.prev", ".face.front", "r"),
+    ("back onto the first spread", "/projects/websites/scribblescan", ".nb-ear.prev", ".face.front", "r"),
 ]
 
 
@@ -71,7 +71,7 @@ def test_a_phone_page_turning_in_carries_its_folio_and_corners(mobile_browser_pa
         b.dispatchEvent(new PointerEvent('pointerup', { ...o, clientX: 250 }));
       }"""
     )
-    page.wait_for_timeout(350)
+    page.wait_for_timeout(150)  # the swipe already took it half way
     face = page.evaluate(
         "() => {" + HELPERS + """
         const f = document.querySelector('.nb-book .nb-leaf.is-flying .face.front');

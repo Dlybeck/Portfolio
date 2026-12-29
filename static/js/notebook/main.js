@@ -1,11 +1,11 @@
 // Starts the notebook: picks phone or desktop, builds the book, the wheel and the cover,
 // and keeps the address bar in step with the page that is showing.
 
-import { createBook } from "./book.js?v=4";
+import { createBook } from "./book.js?v=5";
 import { createCover } from "./cover.js?v=6";
 import { enhance, settled } from "./media.js";
 import { createTabs } from "./tabs.js";
-import { createWheel } from "./wheel.js?v=5";
+import { createWheel } from "./wheel.js?v=6";
 import { createWheelTip } from "./wheel-tip.js?v=1";
 import { hasSeenOpening, liftCornerOnce, playOpening, rememberOpening } from "./opening.js?v=1";
 import { reducedMotion } from "./motion.js";
@@ -60,21 +60,23 @@ function mount(initial) {
   let spinInput = null; // the wheel input whose turn is being shown (see wheel.js)
   let opening = false; // the first-visit spin is running: the address stays "/" and it writes nothing to the history
   let stopOpening = null; // ends the opening silently
+  let closing = false; // the pages are leafing back to the front, and the cover shuts when they get there
   const hooks = {
-    page: (id, duration, input) => {
+    follow: (pos, input) => {
       spinning = true;
       spinInput = input;
-      book.turn(id, { duration });
+      book.follow(pos);
       spinning = false;
     },
     open: (input) => openCover({ fromWheel: true, input }),
     close: (input) => closeCover({ fromWheel: true, input, push: !opening }),
-    isClosed: () => cover.closed,
+    isClosed: () => cover.closed || closing,
     current: () => book.current,
   };
   // The wheel and the address follow whatever page the book shows, however it was turned.
   book = createBook({
     root, data, sources, mode: phone ? "phone" : "desktop", onFill: enhance, onSettled: settled,
+    canDrag: () => !cover.closed && !closing,
     onView: (id) => {
       if (!spinning) wheel?.sync(id);
       if (opening || cover.closed || here() === addressOf(id)) return; // (a link or tab already wrote its entry in go(); the opening writes none)
@@ -87,15 +89,25 @@ function mount(initial) {
   tabs = createTabs({ root, book: book.book, data, addressOf }); // a phone gets slim tabs too
 
   function openCover({ fromWheel = false, input = null } = {}) {
-    if (!cover.closed) return;
-    cover.open();
+    const turnedBack = closing; // opened again before it had shut
+    closing = false;
+    if (!cover.closed && !turnedBack) return;
+    if (cover.closed) {
+      cover.open();
+      if (fromWheel) book.hold(400); // the first pages follow the cover over, not through it
+    }
     if (!fromWheel) wheel.sync(book.current);
     if (here() !== addressOf(book.current)) remember(book.current, fromWheel ? input : null);
   }
   function closeCover({ push = true, fromWheel = false, input = null } = {}) {
-    if (cover.closed) return;
-    book.show(book.order[0]);
-    cover.close({ animate: true });
+    if (cover.closed || closing) return;
+    // leaf back to the first page, then shut the cover over it
+    const shut = () => { closing = false; cover.close({ animate: true }); };
+    if (book.current === book.order[0] && book.still) shut();
+    else {
+      closing = true;
+      book.turn(book.order[0], { silent: true, then: shut });
+    }
     if (!fromWheel) wheel.sync("cover");
     if (push) remember(null, fromWheel ? input : null);
   }
@@ -111,6 +123,7 @@ function mount(initial) {
   /** Show a page (a link, the contents, back and forward): turn to it, opening the cover first if it is shut. */
   function go(id, anchor, { push = true } = {}) {
     endOpening(); // a link, Back or a new address takes over from the spin
+    closing = false;
     const page = book.normalize(id);
     if (push && here() !== addressOf(page)) remember(page);
     replaying = !push;
@@ -157,9 +170,9 @@ function mount(initial) {
       closeCover(midOpening ? { ...options, push: false } : options);
     },
     focusPage() { (book.book.querySelector(".nb-page.r .nb-in") ?? book.book.querySelector(".nb-page .nb-in"))?.focus({ preventScroll: true }); },
-    get isClosed() { return cover.closed; },
+    get isClosed() { return cover.closed || closing; },
     get tipWanted() { return opening || tip.wanted; },
-    get page() { return cover.closed || opening ? null : book.current; }, // mid-opening, a rebuild starts again from the cover
+    get page() { return cover.closed || closing || opening ? null : book.current; }, // mid-opening, a rebuild starts again from the cover
     destroy() { stopOpening?.(); tip.hide(); tabs?.destroy(); cover.destroy(); wheel.destroy(); book.destroy(); },
   };
 }

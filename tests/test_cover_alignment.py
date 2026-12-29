@@ -95,7 +95,7 @@ def test_the_back_board_edge_follows_the_cover_edge_through_the_whole_opening(pa
 
 @pytest.mark.parametrize("size", SIZES)
 def test_the_back_board_edge_follows_the_cover_edge_through_the_whole_closing(page, size) -> None:
-    settle(page, "/jobs", size)
+    settle(page, "/#contents", size)  # from further in, the pages leaf back first
     page.evaluate("document.querySelector('[data-home]').click()")
     shots = frames(page)
 

@@ -112,6 +112,10 @@ body {
 }
 .nb-in:focus-visible { outline-offset: -4px; }
 
+/* a page being dragged: nothing under the hand highlights or changes the cursor back */
+.nb-book.is-grabbing, .nb-book.is-grabbing * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.nb-book a, .nb-book img { -webkit-user-drag: none; }
+
 /* page turn */
 .nb-leaf { position: absolute; top: 0; bottom: 0; display: none; z-index: 8; transform-style: preserve-3d; }
 .nb-leaf.is-flying { display: block; }

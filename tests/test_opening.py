@@ -103,7 +103,7 @@ def test_the_opening_takes_under_a_second_with_an_ease_in_out(browser_page) -> N
 
 
 def test_desktop_closing_is_the_same_move_in_reverse(browser_page) -> None:
-    page = start(browser_page, "/jobs", DESKTOP)
+    page = start(browser_page, "/#contents", DESKTOP)  # from further in, the pages leaf back first
     page.evaluate(WATCH)
     page.evaluate("document.querySelector('[data-home]').click()")
     s = samples(page)

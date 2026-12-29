@@ -42,8 +42,8 @@ def watch_while(browser_page, route, action):
     [
         ("/#contents", "document.querySelector('.nb-ear.next').click()"),  # first spread, forward: the left is the inside front cover until the leaf lands
         ("/projects/websites/scribblescan", "document.querySelector('.nb-ear.prev').click()"),  # back onto the first spread
-        ("/hobbies/tennis", "document.querySelector('.nb-ear.next').click()"),  # forward onto the last spread
-        ("/#say-hi", "document.querySelector('.nb-ear.prev').click()"),  # back off the last spread: the right is the inside back cover until the leaf lands
+        ("/hobbies/tennis", "document.querySelector('.nb-ear.next').click()"),  # forward onto the back cover
+        ("/#say-hi", "document.querySelector('.nb-ear.prev').click()"),  # off the back cover: nothing belongs on the right until the board has landed
     ],
     ids=["first-forward", "first-back", "last-forward", "last-back"],
 )

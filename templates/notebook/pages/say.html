@@ -1,12 +1,11 @@
-{% from "notebook/_ui.html" import head %}
 <article class="page" id="page-say" data-page="say" aria-label="Say hi">
-  <section>
-    {{ head("Say hi", "Say hi") }}
-    <div class="contact">
-      {% for c in content.CONTACTS %}
-      <div><b>{{ c.label }}</b><a href="{{ c.href }}"{% if c.href.startswith("http") %} target="_blank" rel="noopener"{% endif %}>{{ c.text }}</a></div>
+  {# The back cover: three stickers, each a plain link to one of CONTACTS. The drawing carries the address; the link's name says it. #}
+  <section class="back-stickers">
+    <ul>
+      {% for c in content.CONTACTS %}{% set key = c.label | lower %}
+      <li class="wd-slot bk-{{ key }}"><a class="wd wd-{{ key }}" href="{{ c.href }}" aria-label="{{ c.label }} {{ c.text }}"{% if c.href.startswith("http") %} target="_blank" rel="noopener"{% endif %}>
+        {% include "notebook/stickers/" ~ key ~ ".svg" %}<i class="wd-mt" aria-hidden="true"></i></a></li>
       {% endfor %}
-    </div>
-    <p>Curious how this notebook was made? The story is on the {% set site = nb.PAGES_BY_ID["site"] %}<a href="{{ site.href }}" data-open="{{ site.id }}" data-page-link="{{ site.id }}">This website</a> page.</p>
+    </ul>
   </section>
 </article>

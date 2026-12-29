@@ -13,13 +13,15 @@
 .cover-inside .wd-slot { pointer-events: auto; } /* the inside cover itself lets touches through to the page */
 
 /* ---------- every sticker: a die-cut vinyl with a white edge and a sheen ---------- */
-.cover-front .wd, .cover-inside .wd {
+.back-stickers .wd, .cover-front .wd, .cover-inside .wd {
   position: relative; color: var(--ink-fixed); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none;
   -webkit-tap-highlight-color: transparent; transition: scale var(--duration-press) var(--ease-out);
   filter: drop-shadow(1.6px 0 0 #fff) drop-shadow(-1.6px 0 0 #fff) drop-shadow(0 1.6px 0 #fff) drop-shadow(0 -1.6px 0 #fff) drop-shadow(0 5px 5px rgba(0, 0, 0, 0.45));
 }
-.cover-front .wd:active, .cover-inside .wd:active { scale: 0.97; }
-.cover-front .wd:focus-visible, .cover-inside .wd:focus-visible { outline: 3px solid var(--ink-fixed); outline-offset: 4px; }
+.back-stickers .wd:active, .cover-front .wd:active, .cover-inside .wd:active { scale: 0.97; }
+.back-stickers .wd:focus-visible, .cover-front .wd:focus-visible, .cover-inside .wd:focus-visible { outline: 3px solid var(--ink-fixed); outline-offset: 4px; }
+/* the back cover's are links: a finger on one still scrolls, and a sideways stroke still turns the page */
+.back-stickers .wd { touch-action: pan-y; }
 .wd-sh { display: none; } /* the old pale overlay: a rectangle, so it painted a box round die-cut shapes */
 /* The matte sheen: a picture per sticker that already carries the sticker's own alpha (scripts/build_sticker_sheen.py),
    so it can never paint outside the shape and costs nothing to draw. The blank sticker holds any shape, so it has none. */
@@ -33,6 +35,9 @@
 .wd-p12 .wd-mt { background-image: url(/static/img/notebook/sheen/p12.png); inset: 0; }
 .wd-ball .wd-mt { background-image: url(/static/img/notebook/sheen/ball.png); inset: -3px; }
 .wd-cow .wd-mt { background-image: url(/static/img/notebook/sheen/cow.png); inset: 0; }
+.wd-email .wd-mt { background-image: url(/static/img/notebook/sheen/email.png); inset: 0; }
+.wd-github .wd-mt { background-image: url(/static/img/notebook/sheen/github.png); inset: 0; }
+.wd-linkedin .wd-mt { background-image: url(/static/img/notebook/sheen/linkedin.png); inset: 0; }
 /* sheen:end */
 .wd-blank:not(.has):not(.styled) { filter: none; }
 .wd-blank .wd-mt { display: none; }
@@ -261,8 +266,8 @@
 @supports not (container-type: size) { .cover-front .wd-slot, .cover-inside .wd-slot { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .cover-front .wd, .cover-inside .wd, .pz-t { transition: none !important; }
-  .cover-front .wd *, .cover-front .wd, .cover-inside .wd *, .cover-inside .wd, .wd-sh { animation: none !important; }
+  .back-stickers .wd, .cover-front .wd, .cover-inside .wd, .pz-t { transition: none !important; }
+  .back-stickers .wd, .back-stickers .wd *, .cover-front .wd *, .cover-front .wd, .cover-inside .wd *, .cover-inside .wd, .wd-sh { animation: none !important; }
 }
 
 /* ---------- the hint: a quiet preview of each sticker's own tap animation, smaller and shorter (hints.js adds .hint) ---------- */

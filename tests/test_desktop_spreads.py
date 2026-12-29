@@ -21,7 +21,7 @@ def test_contents_is_the_first_page_on_both_layouts_and_the_intro_page_is_gone()
     assert not (ROOT / "templates/notebook/pages/me.html").exists()
 
 
-def test_the_first_page_sits_right_of_the_inside_front_cover_and_the_last_left_of_the_back() -> None:
+def test_the_first_page_sits_right_of_the_inside_front_cover_and_the_back_cover_comes_last() -> None:
     assert notebook.PAGES_BY_ID[notebook.DESKTOP_ORDER[0]].layout == "front"
     assert notebook.PAGES_BY_ID[notebook.DESKTOP_ORDER[-1]].layout == "back"
     assert notebook.PAGES_BY_ID["say"].id == notebook.PHONE_ORDER[-1]
@@ -39,13 +39,13 @@ def test_school_gives_each_side_of_its_spread_real_content() -> None:
     assert notebook.client_data()["pages"]["school"]["split"] == 2
 
 
-def test_opening_and_closing_share_one_ease_in_out_curve_and_duration() -> None:
+def test_opening_and_closing_share_one_curve_and_duration() -> None:
     css = (ROOT / "static/css/notebook/notebook.css").read_text()
     js = (ROOT / "static/js/notebook/cover.js").read_text()
     tabs = (ROOT / "static/css/notebook/tabs.css").read_text()
 
-    assert "--nb-open-ease: cubic-bezier(0.65, 0, 0.35, 1);" in css
-    assert "--nb-open-ms: 800ms;" in css
+    assert "--nb-open-ease: cubic-bezier(0.3, 0.2, 0.35, 1);" in css
+    assert "--nb-open-ms: 420ms;" in css
     # the book's slide and the back board's clip are not CSS transitions: one frame loop (swing.js) sets them with the cover
     assert "transition: transform var(--nb-open-ms)" not in css and "transition: clip-path" not in css
     band = css.split(".nb-band {")[1].split("}")[0]
@@ -58,7 +58,7 @@ def test_opening_and_closing_share_one_ease_in_out_curve_and_duration() -> None:
 
 @pytest.mark.browser
 @pytest.mark.parametrize("address", ["/#contents", "/#about"])
-def test_the_first_and_last_spreads_have_inside_covers_laid_out_by_layout_json(browser_page, address) -> None:
+def test_the_first_spread_has_the_inside_cover_and_the_end_is_the_back_cover(browser_page, address) -> None:
     page, base = browser_page
     page.set_viewport_size(DESKTOP)
     page.goto(base + address)
@@ -72,7 +72,6 @@ def test_the_first_and_last_spreads_have_inside_covers_laid_out_by_layout_json(b
     assert page.evaluate("location.hash") == "#contents"
 
     page.goto(base + "/#say-hi")
-    page.wait_for_selector(".nb-page.r .cover-inside--back")
-    page.wait_for_selector(".nb-page.l .contact")  # lands when the turning page does
-    assert page.locator(".cover-inside--back > *").count() == 0  # nothing laid out for the back yet
+    page.wait_for_selector("#notebook.is-back .nb-page.l .backboard")  # lands when the board does
+    assert page.locator(".nb-page.r").is_hidden() and page.locator(".cover-inside--back").count() == 0  # no empty spread
     assert page.locator(".nb-page.r .toc").count() == 0

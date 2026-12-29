@@ -15,7 +15,7 @@ export function el(tag, className = "", attrs = {}) {
 
 const TUCK_KEYS = [[-90, 1], [-100, 0.34], [-120, 0.12], [-150, 0.07], [-180, 0.055]];
 
-function tuckScale(angle) {
+export function tuckScale(angle) {
   const a = Math.max(-180, Math.min(0, angle));
   if (a >= -90) return 1;
   for (let i = 1; i < TUCK_KEYS.length; i++) {

@@ -29,7 +29,7 @@ class Page:
     #   "list":  left = the section's list of stories, right = this story
     #   "split": left = the first `split` <section>s of the page (one by default), right = the rest
     #   "front": left = the inside front cover (left bare for stickers), right = this page, alone
-    #   "back":  left = this page, right = the inside back cover
+    #   "back":  not a page: the notebook shut, showing its back cover (on the left, where the last page lay)
     layout: str = "list"
     split: int = 1  # for layout "split": how many sections fill the left page
     phone_only: bool = False  # index pages that a desktop spread replaces
@@ -86,7 +86,7 @@ PAGES = (
 
 PAGES_BY_ID = {page.id: page for page in PAGES}
 
-# Phone: one page at a time, all thirteen. Desktop: spreads, so the index pages drop out.
+# Phone: one page at a time, then the back cover. Desktop: spreads, so the index pages drop out.
 PHONE_ORDER = tuple(page.id for page in PAGES)
 DESKTOP_ORDER = tuple(page.id for page in PAGES if not page.phone_only)
 

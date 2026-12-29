@@ -1,6 +1,6 @@
 // The wheel: one notch per page, plus one before page 1 for the cover.
 // Drag, flick or scroll it. It coasts, eases to a stop and settles on a notch, and every page it
-// passes flips on the way, so a fast spin riffles through the book.
+// passes turns on the way, so a fast spin riffles through the book.
 
 import { el, reducedMotion } from "./motion.js";
 
@@ -11,6 +11,10 @@ const WHEEL_DIRECT = 0.004;
 const WHEEL_GAIN = 0.024;
 const MAX_SPEED = 26;
 const COVER = -1;
+const AROUND_MS = 560; // the dial coming the long way round, from one end of the notebook to the other
+const REST_MS = 250; // how long the wheel must have sat on an end notch before a push takes it around
+const PUSH = 0.6; // of a notch: how far a first push jumps between the cover and page 1, so the cover moves with it
+const LEAST = 4; // px of scrolling: less than this is not a push
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -20,8 +24,10 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
  * @param {object} o.data  table of contents
  * @param {string[]} o.order  page ids in turning order for this layout
  * @param {boolean} o.phone
- * @param {{ page(id: string, duration: number, input: number): void, open(input: number): void, close(input: number): void, isClosed(): boolean, current(): string|null }} o.hooks
+ * @param {{ follow(pos: number, input: number): void, open(input: number): void, close(input: number): void, isClosed(): boolean, current(): string|null,
+ *           around(dir: number, input: number): boolean }} o.hooks
  *   `input` numbers what the visitor did: every turn one spin, drag, click or key press makes carries the same number.
+ *   `around` carries the notebook from the back cover on to the front (dir 1) or back again (dir -1); false if it cannot now.
  */
 export function createWheel({ root, data, order, phone, hooks }) {
   const count = order.length;
@@ -59,6 +65,7 @@ export function createWheel({ root, data, order, phone, hooks }) {
   let raf = 0;
   let lastFrame = 0;
   let shown = COVER; // the notch the book is showing
+  let sent = COVER; // the last position the book was told
   let quiet = false; // something else turned the page; glide without flipping again
   let lastInput = 0;
   let scrollAcc = 0;
@@ -66,10 +73,15 @@ export function createWheel({ root, data, order, phone, hooks }) {
   let lastWheelAt = -Infinity;
   const aimedBy = new Map(); // notch -> the key press that aimed the wheel at it, so each press's page is its own input
   let samples = [];
+  let laps = 0; // whole turns of the dial: going around keeps it spinning the same way
+  let restedAt = -Infinity;
+  let swallowing = false; // the scroll that took the wheel around does nothing more
   let glide = null; // the opening: the wheel carries itself to a notch over a set time, flipping the pages it passes
 
+  const angleAt = (p) => -p * step - 360 * laps;
+
   function render() {
-    dial.style.rotate = `${-pos * step}deg`;
+    dial.style.rotate = `${angleAt(pos)}deg`;
     const i = nearest(pos);
     if (i < 0) {
       for (const b of buttons) b.classList.toggle("is-current", b.dataset.notch === String(COVER));
@@ -83,26 +95,28 @@ export function createWheel({ root, data, order, phone, hooks }) {
     const info = data.pages[id];
     const k = data.sections.findIndex((s) => s.id === info.section);
     for (const b of buttons) b.classList.toggle("is-current", b.dataset.section === String(k));
+    const back = info.layout === "back"; // the last notch is the back cover, which has no page number
     nameEl.textContent = data.sections[k].tab;
-    subEl.textContent = `p.${i + 1}`;
+    subEl.textContent = back ? "" : `p.${i + 1}`;
     dial.setAttribute("aria-valuenow", i + 1);
-    dial.setAttribute("aria-valuetext", `${info.title}, page ${i + 1}`);
+    dial.setAttribute("aria-valuetext", back ? `${info.title}, back cover` : `${info.title}, page ${i + 1}`);
   }
 
+  /** Tell the book where the wheel is: the pages go with it, part of the way when the wheel is part of the way. */
   function flipTo() {
     const i = nearest(pos);
-    if (i === shown) return;
-    if (quiet) { shown = i; return; }
-    const duration = clamp(700 - Math.abs(speed) * 38, 230, 700);
-    const dir = i > shown ? 1 : -1;
-    while (shown !== i) {
-      shown += dir;
-      const by = aimedBy.get(shown) ?? input;
-      aimedBy.delete(shown); // one press, one page
-      if (shown < 0) { hooks.close(by); continue; }
-      if (shown === 0 && dir > 0 && hooks.isClosed()) { hooks.open(by); continue; }
-      hooks.page(order[shown], duration, by);
+    if (quiet) { shown = i; sent = pos; return; }
+    const by = aimedBy.get(i) ?? input;
+    if (i !== shown) {
+      aimedBy.delete(i); // one press, one page
+      const was = shown;
+      shown = i;
+      if (i < 0) { sent = pos; hooks.close(by); return; }
+      if (was < 0 && hooks.isClosed()) hooks.open(by);
     }
+    if (i < 0 || pos === sent) return;
+    sent = pos;
+    hooks.follow(clamp(pos, 0, count - 1), by);
   }
 
   function frame(t) {
@@ -131,6 +145,7 @@ export function createWheel({ root, data, order, phone, hooks }) {
     render();
     flipTo();
     raf = glide || drag || target !== null || Math.abs(speed) > 0.01 ? requestAnimationFrame(frame) : 0;
+    if (!raf) restedAt = performance.now();
   }
   const kick = () => { if (!raf) { lastFrame = performance.now(); raf = requestAnimationFrame(frame); } };
   const take = () => {
@@ -140,16 +155,67 @@ export function createWheel({ root, data, order, phone, hooks }) {
     shown = hooks.isClosed() ? COVER : Math.max(0, order.indexOf(hooks.current()));
   };
 
+  /**
+   * A push into or out of a cover: from the shut front to page 1 or back, or between the last page and the back cover.
+   * The cover moves with the input, not once the dial has travelled there. Returns where the dial is now, or null if this
+   * is not such a push.
+   */
+  function push(dir) {
+    const from = shown;
+    const front = from === (dir > 0 ? COVER : 0);
+    const back = from === (dir > 0 ? count - 2 : count - 1);
+    if (!front && !back) return null;
+    // the front cover opens once the dial is past half way; the back board swings as far as the dial has gone, so all of it
+    const reach = from + dir * (front ? PUSH : 1);
+    pos = dir > 0 ? Math.max(pos, reach) : Math.min(pos, reach);
+    return pos;
+  }
+
+  /** Is the wheel lying on the end notch that `dir` pushes against? Only then can a push take it around: a spin stops at the end. */
+  const atEnd = (dir) => !drag && !glide && pos === (dir > 0 ? count - 1 : COVER) && (target === null || target === pos) && performance.now() - restedAt > REST_MS;
+
+  /** From the back cover on to the front one, or back again: the book flips over and the dial comes the long way round. */
+  function around(dir) {
+    if (!hooks.around(dir, input)) return false;
+    const from = angleAt(pos);
+    pos = dir > 0 ? COVER : count - 1;
+    shown = sent = pos;
+    target = null;
+    speed = 0;
+    quiet = false;
+    aimedBy.clear();
+    laps += dir;
+    render();
+    restedAt = performance.now();
+    if (!reducedMotion()) dial.animate([{ rotate: `${from}deg` }, { rotate: `${angleAt(pos)}deg` }], { duration: AROUND_MS, easing: "cubic-bezier(0.65, 0, 0.35, 1)" });
+    return true;
+  }
+
+  /** One notch on (or back): an arrow key, or one scroll away from the wheel. */
+  function nudge(dir) {
+    take();
+    input += 1;
+    if (atEnd(dir) && around(dir)) return;
+    target = nearest((target ?? Math.round(pos)) + dir);
+    aimedBy.set(target, input);
+    speed = 0;
+    if (!reducedMotion() && push(dir) !== null) { render(); flipTo(); }
+    kick();
+  }
+
   // scrolling over the wheel turns it and keeps the page still
   wrap.addEventListener("wheel", (e) => {
     e.preventDefault();
     take();
     const now = performance.now();
-    if (now - lastWheelAt > 400) input += 1; // a pause ends one spin; the next scroll starts another
+    const fresh = now - lastWheelAt > 400;
+    if (fresh) { input += 1; swallowing = false; } // a pause ends one spin; the next scroll starts another
     lastWheelAt = now;
+    if (swallowing) return;
     aimedBy.clear();
     let d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
     d *= e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
+    if (fresh && d && atEnd(Math.sign(d)) && around(Math.sign(d))) { swallowing = true; scrollAcc = 0; return; }
     if (reducedMotion()) {
       scrollAcc += d;
       if (Math.abs(scrollAcc) >= 70) { target = nearest(Math.round(pos) + Math.sign(scrollAcc)); scrollAcc = 0; kick(); }
@@ -159,6 +225,7 @@ export function createWheel({ root, data, order, phone, hooks }) {
     lastInput = performance.now();
     pos = clamp(pos + d * WHEEL_DIRECT, COVER - 0.4, count - 0.6);
     speed = clamp(speed + d * WHEEL_GAIN, -MAX_SPEED, MAX_SPEED);
+    if (fresh && Math.abs(d) >= LEAST && push(Math.sign(d)) !== null) { render(); flipTo(); }
     kick();
   }, { passive: false });
 
@@ -173,7 +240,7 @@ export function createWheel({ root, data, order, phone, hooks }) {
     take();
     input += 1;
     aimedBy.clear();
-    drag = { angle: angleOf(e), raw: pos, moved: false, target: e.target };
+    drag = { angle: angleOf(e), raw: pos, moved: false, target: e.target, end: atEnd(1) ? 1 : atEnd(-1) ? -1 : 0 };
     target = null;
     speed = 0;
     samples = [[performance.now(), pos]];
@@ -185,20 +252,28 @@ export function createWheel({ root, data, order, phone, hooks }) {
     let da = angleOf(e) - drag.angle;
     if (da > 180) da -= 360;
     if (da < -180) da += 360;
-    if (!drag.moved && Math.abs(da) > 3) { drag.moved = true; dial.classList.add("is-dragging"); }
+    const first = !drag.moved && Math.abs(da) > 3;
+    if (first) { drag.moved = true; dial.classList.add("is-dragging"); }
     if (!drag.moved) return;
     drag.angle = angleOf(e);
     drag.raw -= da / step;
     pos = rubber(drag.raw);
     const now = performance.now();
+    // (only the front cover: it opens by itself. The back board is under the hand, and follows it)
+    if (first && !reducedMotion() && shown === (da < 0 ? COVER : 0) && push(-Math.sign(da)) !== null) { drag.raw = pos; samples = [[now, pos]]; render(); flipTo(); } // (no flick speed from the jump)
     samples.push([now, pos]);
     while (samples.length > 2 && now - samples[0][0] > 90) samples.shift();
   });
   const release = () => {
     if (!drag) return;
-    const { moved, target: hit } = drag;
+    const { moved, target: hit, end, raw } = drag;
     drag = null;
     dial.classList.remove("is-dragging");
+    // dragged most of a notch past the end it started on: around
+    if (moved && end && (end > 0 ? raw - (count - 1) : COVER - raw) > 0.6) {
+      pos = end > 0 ? count - 1 : COVER;
+      if (around(end)) return;
+    }
     if (moved) {
       const [t0, p0] = samples[0];
       const now = performance.now();
@@ -208,6 +283,11 @@ export function createWheel({ root, data, order, phone, hooks }) {
     } else {
       const dot = hit.closest && hit.closest(".wheel-hit");
       target = dot ? Number(dot.dataset.notch) : nearest(pos);
+      if (target === COVER && shown !== COVER) { // the cover's own dot: shut now, and let the dial travel on by itself
+        shown = COVER;
+        quiet = true;
+        hooks.close(input);
+      } else if (shown === COVER && target > COVER && !reducedMotion() && push(1) !== null) flipTo();
     }
     kick();
   };
@@ -217,16 +297,14 @@ export function createWheel({ root, data, order, phone, hooks }) {
     const k = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key];
     if (!k) return;
     e.preventDefault();
-    take();
-    input += 1;
-    target = nearest((target ?? Math.round(pos)) + k);
-    aimedBy.set(target, input);
-    speed = 0;
-    kick();
+    if (e.repeat && atEnd(k)) return; // a held key stops at the end
+    nudge(k);
   });
 
   render();
   return {
+    nudge,
+    around,
     /** Something else turned the page (a corner, a swipe, a link): glide the wheel there without flipping again. */
     sync(id) {
       aimedBy.clear(); // something else turned the page: no key press is still aiming the wheel

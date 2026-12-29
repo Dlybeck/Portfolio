@@ -4,11 +4,11 @@
     {{ head("Puzzles and models", "3D printing", "Here are some 3D models I've designed and printed for fun.") }}
     <p>I always wanted more puzzle boxes to have around. So I started making them. I bet you can't solve them. Drag any model to turn it.</p>
     <h3 class="label">Puzzles · {{ content.MODELS.puzzles | length }}</h3>
-    <ul class="slides models" data-slides aria-label="Puzzle models">{% for m in content.MODELS.puzzles %}{{ model(m) }}{% endfor %}</ul>
+    <ul class="model-grid" aria-label="Puzzle models">{% for m in content.MODELS.puzzles %}{{ model(m) }}{% endfor %}</ul>
   </section>
   <section id="other-models">
     <h3>Other models</h3>
     <p>Cases and organizers I needed, and a jewelry box. Drag any model to turn it.</p>
-    <ul class="slides models" data-slides aria-label="Other models">{% for m in content.MODELS.other %}{{ model(m) }}{% endfor %}</ul>
+    <ul class="model-grid" aria-label="Other models">{% for m in content.MODELS.other %}{{ model(m) }}{% endfor %}</ul>
   </section>
 </article>

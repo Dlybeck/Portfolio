@@ -9,8 +9,12 @@ so work on a branch and open PRs into `dev`.
 
 - A worn kraft cover opens onto a notebook you page through with the side wheel. Each story
   is one page that scrolls. Do not add a second way around the site (menus, tab bars, a
-  board). Every page stays reachable by the wheel, the page corners, a swipe, the contents
-  and plain links.
+  board); the one exception David asked for is the quiet "how this was made" link in the
+  bottom left corner. Every page stays reachable by the wheel, the page corners, a swipe,
+  the contents and plain links.
+- Say hi is not a page: it is the notebook shut on its back cover, after the last page. The
+  notebook goes around from there to the front cover and back. Scrolling anywhere off the
+  notebook turns one page per notch or flick.
 - Every route in `core/portfolio.py` renders the whole notebook, opened at its page. Page
   words are written into the HTML by the templates in `templates/notebook/pages/`; scripts
   only turn the pages. A visitor without scripts, a search engine and a link preview must

@@ -8,7 +8,7 @@ import { reducedMotion } from "./motion.js";
 const SEEN = "nb-opening-seen";
 const PAUSE_MS = 900; // the last page sits still first, so the visitor sees an open notebook
 const SPIN_MS = 2600; // how long the spin takes, whatever the number of pages
-const SETTLE_MS = 900; // the cover finishing its swing before the tooltip appears
+const SETTLE_MS = 500; // the cover finishing its swing before the tooltip appears
 const MODIFIERS = ["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"];
 const CLICK_MS = 80; // how long a link press is given to become a click
 const DRAG_PX = 12; // a press on a link that moves further than this is a swipe, not a click

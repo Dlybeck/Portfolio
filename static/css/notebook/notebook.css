@@ -18,8 +18,8 @@
   --nb-wheel-room: 138px; /* the part of the screen the wheel takes on a phone */
   /* The book opening and closing is one move on one curve: the cover's swing, the book's slide, the back board's
      clip, the tabs and the band all read these two values. cover.js reads them from here too. */
-  --nb-open-ms: 800ms;
-  --nb-open-ease: cubic-bezier(0.65, 0, 0.35, 1); /* ease-in-out */
+  --nb-open-ms: 420ms;
+  --nb-open-ease: cubic-bezier(0.3, 0.2, 0.35, 1); /* moving from the first frame, easing to rest */
 }
 
 *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; } /* no blue flash on a tap; keyboard focus keeps its ring below */
@@ -112,6 +112,10 @@ body {
 }
 .nb-in:focus-visible { outline-offset: -4px; }
 
+/* a page being dragged: nothing under the hand highlights or changes the cursor back */
+.nb-book.is-grabbing, .nb-book.is-grabbing * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.nb-book a, .nb-book img { -webkit-user-drag: none; }
+
 /* page turn */
 .nb-leaf { position: absolute; top: 0; bottom: 0; display: none; z-index: 8; transform-style: preserve-3d; }
 .nb-leaf.is-flying { display: block; }
@@ -147,6 +151,19 @@ body {
 .face-pn.rgt, .face-ear.next { margin-right: calc(var(--edge) * -1); }
 .nb-ear[disabled] { display: none; }
 .nb-hint-flip { position: absolute; right: 52px; bottom: 40px; rotate: -6deg; color: var(--nb-pen); pointer-events: none; z-index: 7; font: 700 1.25rem/1 var(--font-hand); transition: opacity 0.4s; }
+
+/* The one link outside the notebook, quiet in the bottom left corner. Without scripts it is a line after the pages.
+   On a phone it sits beside the wheel, on two lines so it stays clear of it. */
+.nb-made { display: block; width: fit-content; margin: 0 auto 24px; color: var(--ink-2); font: 500 0.75rem / 1.35 var(--font-mono); letter-spacing: 0.02em; text-underline-offset: 3px; }
+.nb-made:hover { color: var(--ink); }
+.js .nb-made { position: absolute; z-index: 13; left: 8px; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); margin: 0; padding: 4px 2px; }
+.js .nb-made span { display: block; }
+@media (min-width: 900px), (orientation: landscape) and (min-width: 640px), (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  .js .nb-made { left: 24px; bottom: 14px; }
+  .js .nb-made span { display: inline; }
+}
+/* the narrowest phones: the wheel comes nearly to the edge, so the link sits higher, above its curve */
+@media (max-width: 340px) and (orientation: portrait) { .js .nb-made { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); } }
 
 /* browsers that know the dynamic viewport height use it, so the phone's toolbar does not cover the wheel */
 @supports (height: 100dvh) {

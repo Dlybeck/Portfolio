@@ -20,6 +20,10 @@ _Avoid_: Board, map, site shell
 The closed front of the Notebook, a kraft worn cover with live vinyl stickers. Opening it, or spinning the Wheel past page 1 and back, is how a Viewer enters and leaves.
 _Avoid_: Landing page, splash screen
 
+**Back Cover**:
+The notebook shut and seen from behind, after the last Page, with a Sticker for each of David's contact links. The Say hi tab leads to it. Turning on from it comes round to the Cover.
+_Avoid_: Contact page, Say hi page
+
 **Page**:
 One story (ScribbleScan, Work, Tennis) written once in a template. A Page scrolls inside the Notebook; long stories are one Page, not several.
 _Avoid_: Tile, panel, screen
@@ -29,7 +33,7 @@ Two facing Pages on desktop. A story's Spread pairs its section's list of storie
 _Avoid_: Layout, view
 
 **Wheel**:
-The side wheel with one notch per page and one for the Cover. Dragging, flicking, scrolling or using the keyboard turns the pages live. It is the main way around and never the only one.
+The side wheel with one notch per page, one for the Cover and one for the Back Cover. Dragging, flicking, scrolling or using the keyboard turns the pages live; scrolling anywhere off the Notebook turns one page at a time. It is the main way around and never the only one.
 _Avoid_: Menu, slider
 
 **Contents**:
@@ -37,7 +41,7 @@ The list of what is in the Notebook, and the lists of stories at the front of Pr
 _Avoid_: Sitemap, navbar
 
 **Sticker**:
-A live vinyl object on the Cover that does something small when touched (the name tag, the scanner pad, the tennis ball). Decoration with a point of view, not navigation.
+A vinyl object on the Cover or the Back Cover. On the Cover it does something small when touched (the name tag, the scanner pad, the tennis ball): decoration with a point of view, not navigation. On the Back Cover each one is a contact link.
 _Avoid_: Button, widget
 
 **Destination Link**:

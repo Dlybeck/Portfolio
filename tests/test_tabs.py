@@ -156,7 +156,7 @@ def test_the_tabs_ride_with_the_book_and_slide_out_in_step_with_the_cover_swing(
 def test_closing_tucks_the_tabs_back_to_the_peek(browser_page) -> None:
     page = visit(browser_page, "/jobs", DESKTOP)
     page.evaluate("document.querySelector('[data-home]').click()")
-    page.wait_for_timeout(1100)
+    page.wait_for_timeout(2200)  # the pages leaf back first
 
     spans = page.evaluate(PEEK)
     assert all(abs(right - cover_edge(page) - 6) < 1.5 for _, right in spans)

@@ -312,11 +312,11 @@ def test_programs_show_five_picks_and_keep_every_other_item_behind_show_all(clie
         assert kept in rest, kept
 
 
-def test_say_hi_points_to_the_website_page_instead_of_explaining_it(client: TestClient) -> None:
+def test_the_website_page_is_pointed_to_from_outside_the_notebook(client: TestClient) -> None:
     html = client.get("/").text
 
     assert "How it's made" not in html and "About this notebook" not in html
-    assert re.search(r'The story is on the <a href="/projects/websites/this_website"[^>]*data-open="site"', html)
+    assert re.search(r'<a class="nb-made" href="/projects/websites/this_website" data-open="site">how this <span>was made</span></a>', html)
 
 
 def test_the_digital_planner_is_out_of_the_notebook_but_its_old_address_still_leads_somewhere(client: TestClient) -> None:

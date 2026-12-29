@@ -67,6 +67,10 @@ html.no-js .page .slides { display: grid; grid-auto-flow: row; grid-auto-columns
 .page .model-links { display: flex; flex-wrap: wrap; gap: 2px 10px; font: 600 0.75rem/1.4 var(--font-sans); }
 .page .model-links a { color: var(--pen); }
 
+/* whole squares laid on the page, never a row running off its edge: one across on a phone, two on a spread */
+.page .model-grid { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 12px; }
+.page .model-grid .slide { min-width: 0; }
+
 /* ---------- the NBA predictor ---------- */
 .page .predictor { display: grid; gap: 8px; margin: 8px 0 12px; padding: 12px; max-width: 320px; border: 1.5px dashed var(--rule); border-radius: var(--radius-md); }
 .page .predictor-k { margin: 0; font: 500 0.75rem/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--soft); }
@@ -82,7 +86,7 @@ html.no-js .page .slides { display: grid; grid-auto-flow: row; grid-auto-columns
 @media (min-width: 900px), (orientation: landscape) and (min-width: 640px), (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
   .page .covers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .page .slides { grid-auto-columns: 78%; }
-  .page .slides.models { grid-auto-columns: 62%; }
+  .nb--desktop .page .model-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (prefers-reduced-motion: reduce) { .page .slides { scroll-behavior: auto; } }

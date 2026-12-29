@@ -1,13 +1,14 @@
 // Starts the notebook: picks phone or desktop, builds the book, the wheel and the cover,
 // and keeps the address bar in step with the page that is showing.
 
-import { createBook } from "./book.js?v=4";
-import { createCover } from "./cover.js?v=6";
+import { createBook } from "./book.js?v=7";
+import { createCover } from "./cover.js?v=8";
 import { enhance, settled } from "./media.js";
-import { createTabs } from "./tabs.js";
-import { createWheel } from "./wheel.js?v=5";
+import { createTabs } from "./tabs.js?v=2";
+import { createWheel } from "./wheel.js?v=8";
 import { createWheelTip } from "./wheel-tip.js?v=1";
-import { hasSeenOpening, liftCornerOnce, playOpening, rememberOpening } from "./opening.js?v=1";
+import { watchScroll } from "./scroll.js?v=1";
+import { hasSeenOpening, liftCornerOnce, playOpening, rememberOpening } from "./opening.js?v=2";
 import { reducedMotion } from "./motion.js";
 
 const root = document.getElementById("notebook");
@@ -60,21 +61,25 @@ function mount(initial) {
   let spinInput = null; // the wheel input whose turn is being shown (see wheel.js)
   let opening = false; // the first-visit spin is running: the address stays "/" and it writes nothing to the history
   let stopOpening = null; // ends the opening silently
+  let closing = false; // the pages are leafing back to the front, and the cover shuts when they get there
   const hooks = {
-    page: (id, duration, input) => {
+    follow: (pos, input) => {
       spinning = true;
       spinInput = input;
-      book.turn(id, { duration });
+      book.follow(pos);
       spinning = false;
     },
     open: (input) => openCover({ fromWheel: true, input }),
     close: (input) => closeCover({ fromWheel: true, input, push: !opening }),
-    isClosed: () => cover.closed,
+    isClosed: () => cover.closed || closing,
     current: () => book.current,
+    around: (dir, input) => goAround(dir, input),
   };
   // The wheel and the address follow whatever page the book shows, however it was turned.
   book = createBook({
     root, data, sources, mode: phone ? "phone" : "desktop", onFill: enhance, onSettled: settled,
+    canDrag: () => !cover.closed && !closing,
+    onPastEnd: () => wheel.nudge(1),
     onView: (id) => {
       if (!spinning) wheel?.sync(id);
       if (opening || cover.closed || here() === addressOf(id)) return; // (a link or tab already wrote its entry in go(); the opening writes none)
@@ -83,19 +88,78 @@ function mount(initial) {
   });
   wheel = createWheel({ root, data, order: book.order, phone, hooks });
   const tip = createWheelTip(root);
-  cover = createCover({ root, book: book.book, phone, onTap: () => openCover() });
+  cover = createCover({ root, book: book.book, phone, onTap: () => openCover(), onSwipeBack: () => wheel.nudge(-1) });
   tabs = createTabs({ root, book: book.book, data, addressOf }); // a phone gets slim tabs too
 
+  // ---------- around: the back cover and the front one are the two faces of the shut notebook ----------
+  const FLIP_MS = 190; // each half of turning the shut book over
+  const last = () => book.order.at(-1);
+  let flip = null; // the book is being turned over: { finish() }
+
+  /** Turn the shut notebook over, changing what it shows while it is edge on. */
+  function turnOver(change) {
+    flip?.finish();
+    if (reducedMotion()) { change(); return; }
+    const half = (from, to, easing) => book.book.animate([{ scale: `${from} 1` }, { scale: `${to} 1` }], { duration: FLIP_MS, easing, fill: "forwards" });
+    let animation = half(1, 0, "cubic-bezier(0.3, 0.2, 0.8, 0.8)");
+    let changed = false;
+    const swap = () => { if (!changed) { changed = true; change(); } };
+    const done = () => { animation.cancel(); flip = null; };
+    flip = { finish() { animation.onfinish = null; swap(); done(); } };
+    animation.onfinish = () => {
+      swap();
+      const out = animation;
+      animation = half(0, 1, "ease-out");
+      out.cancel();
+      animation.onfinish = done;
+    };
+  }
+
+  /** From the back cover on to the shut front (dir 1), or from the shut front round to the back (dir -1). */
+  function goAround(dir, input = null) {
+    if (flip || opening || closing) return false;
+    if (dir > 0) {
+      if (cover.closed || book.current !== last() || !book.still) return false;
+      remember(null, input);
+      closing = true; // shut as far as anyone asking is concerned, while it turns over
+      turnOver(() => { closing = false; book.show(book.order[0]); cover.close(); });
+    } else {
+      if (!cover.closed) return false;
+      remember(last(), input);
+      turnOver(() => { cover.open({ animate: false }); book.show(last()); });
+    }
+    return true;
+  }
+
   function openCover({ fromWheel = false, input = null } = {}) {
-    if (!cover.closed) return;
-    cover.open();
+    flip?.finish();
+    const turnedBack = closing; // opened again before it had shut
+    closing = false;
+    if (!cover.closed && !turnedBack) return;
+    if (cover.closed) {
+      cover.open();
+      if (fromWheel) book.hold(200); // the first pages follow the cover over, not through it
+    }
     if (!fromWheel) wheel.sync(book.current);
     if (here() !== addressOf(book.current)) remember(book.current, fromWheel ? input : null);
   }
   function closeCover({ push = true, fromWheel = false, input = null } = {}) {
-    if (cover.closed) return;
-    book.show(book.order[0]);
-    cover.close({ animate: true });
+    flip?.finish();
+    if (cover.closed || closing) return;
+    if (!fromWheel && book.current === last() && book.still) { // lying on its back: turn it over, no leafing back
+      closing = true;
+      turnOver(() => { closing = false; book.show(book.order[0]); cover.close(); });
+      wheel.sync("cover");
+      if (push) remember(null);
+      return;
+    }
+    // leaf back to the first page, then shut the cover over it
+    const shut = () => { closing = false; cover.close({ animate: true }); };
+    if (book.current === book.order[0] && book.still) shut();
+    else {
+      closing = true;
+      book.turn(book.order[0], { silent: true, near: shut });
+    }
     if (!fromWheel) wheel.sync("cover");
     if (push) remember(null, fromWheel ? input : null);
   }
@@ -111,11 +175,15 @@ function mount(initial) {
   /** Show a page (a link, the contents, back and forward): turn to it, opening the cover first if it is shut. */
   function go(id, anchor, { push = true } = {}) {
     endOpening(); // a link, Back or a new address takes over from the spin
+    flip?.finish();
+    closing = false;
     const page = book.normalize(id);
     if (push && here() !== addressOf(page)) remember(page);
     replaying = !push;
     try {
-      if (cover.closed) {
+      if (cover.closed && page === last()) {
+        turnOver(() => { cover.open({ animate: false }); book.show(page, anchor); }); // shut to shut: the book turns over
+      } else if (cover.closed) {
         book.show(page, anchor);
         cover.open();
       } else {
@@ -156,19 +224,27 @@ function mount(initial) {
       endOpening();
       closeCover(midOpening ? { ...options, push: false } : options);
     },
-    focusPage() { (book.book.querySelector(".nb-page.r .nb-in") ?? book.book.querySelector(".nb-page .nb-in"))?.focus({ preventScroll: true }); },
-    get isClosed() { return cover.closed; },
+    nudge: (dir) => { if (!flip) wheel.nudge(dir); },
+    get book() { return book.book; },
+    focusPage() {
+      const side = book.current === last() ? null : book.book.querySelector(".nb-page.r .nb-in"); // the back cover lies on the left
+      (side ?? book.book.querySelector(".nb-page .nb-in"))?.focus({ preventScroll: true });
+    },
+    get isClosed() { return cover.closed || closing; },
     get tipWanted() { return opening || tip.wanted; },
-    get page() { return cover.closed || opening ? null : book.current; }, // mid-opening, a rebuild starts again from the cover
-    destroy() { stopOpening?.(); tip.hide(); tabs?.destroy(); cover.destroy(); wheel.destroy(); book.destroy(); },
+    get page() { return cover.closed || closing || opening ? null : book.current; }, // mid-opening, a rebuild starts again from the cover
+    destroy() { flip?.finish(); stopOpening?.(); tip.hide(); tabs?.destroy(); cover.destroy(); wheel.destroy(); book.destroy(); },
   };
 }
+
+// Scrolling anywhere off the notebook turns one page at a time (the wheel handles its own scrolling).
+watchScroll(root, () => view.book, (dir) => view.nudge(dir));
 
 // A first visit to plain "/" (not a page address, not ?intro=0) gets the opening; ?intro=1 plays it again.
 const introParam = new URLSearchParams(location.search).get("intro");
 const firstVisit = !targetFor(location) && introParam !== "0" && (introParam === "1" || !hasSeenOpening());
 const spin = firstVisit && !reducedMotion();
-let view = mount(spin ? { page: data[wide.matches ? "desktop" : "phone"].at(-1), anchor: null, opening: true } : targetFor(location));
+let view = mount(spin ? { page: data[wide.matches ? "desktop" : "phone"].at(-2), anchor: null, opening: true } : targetFor(location));
 if (firstVisit) {
   rememberOpening();
   liftCornerOnce(root);

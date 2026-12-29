@@ -81,9 +81,6 @@
 .page .link-chip::after { content: " \2197"; font-size: 0.75rem; }
 .page .link-chip:hover { background: var(--hi); }
 
-.page .contact { display: grid; gap: 8px; margin-top: 16px; max-width: 420px; }
-.page .contact div { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: var(--edge) solid var(--rule); border-radius: var(--radius-md); }
-.page .contact span, .page .contact a { font: 500 0.8rem var(--font-mono); min-width: 0; overflow-wrap: anywhere; }
 
 /* the contents and the lists of stories */
 .page .toc { list-style: none; margin: 6px 0 0; padding: 0; display: grid; }
@@ -143,4 +140,3 @@
 .page details.all > summary { cursor: pointer; font: 600 0.95rem/1.4 var(--font-sans); color: var(--pen); padding: 2px 0; }
 .page details.all[open] > summary { margin-bottom: 8px; }
 .page details.all > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
-.page .contact + p { margin-top: 16px; }

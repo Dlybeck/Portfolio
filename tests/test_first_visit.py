@@ -46,7 +46,7 @@ def test_a_first_visit_opens_on_the_last_page_spins_back_and_ends_on_the_cover_w
     page = visit(new_page, live_server_url, viewport)
     page.wait_for_timeout(500)
     start = state(page)
-    assert not start["shut"] and start["page"] == "say"  # the last page, with the book open
+    assert not start["shut"] and start["page"] == "tennis"  # the last page, with the book open (the back cover comes after it)
     assert page.evaluate(SEEN) == "1"  # remembered from the start, so a reload mid-spin does not replay it
 
     page.wait_for_selector(".wheel-tip", timeout=9000)

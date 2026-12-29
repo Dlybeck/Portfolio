@@ -86,6 +86,6 @@ def test_a_phone_page_turning_in_carries_its_folio_and_corners(mobile_browser_pa
         return { boxes: boxes(b.querySelector('.nb-page.one .nb-in')), chrome: [...b.querySelectorAll(':scope > .nb-pn.rgt, :scope > .nb-ear')].filter(shown).map(token).sort() };
       }"""
     )
-    assert any(c == "pn.rgt:p.4 of 13" for c in face["chrome"]), face["chrome"]
+    assert any(c == "pn.rgt:p.4 of 12" for c in face["chrome"]), face["chrome"]
     assert face["chrome"] == live["chrome"]
     assert face["boxes"] == live["boxes"]

@@ -21,7 +21,7 @@ def test_contents_is_the_first_page_on_both_layouts_and_the_intro_page_is_gone()
     assert not (ROOT / "templates/notebook/pages/me.html").exists()
 
 
-def test_the_first_page_sits_right_of_the_inside_front_cover_and_the_last_left_of_the_back() -> None:
+def test_the_first_page_sits_right_of_the_inside_front_cover_and_the_back_cover_comes_last() -> None:
     assert notebook.PAGES_BY_ID[notebook.DESKTOP_ORDER[0]].layout == "front"
     assert notebook.PAGES_BY_ID[notebook.DESKTOP_ORDER[-1]].layout == "back"
     assert notebook.PAGES_BY_ID["say"].id == notebook.PHONE_ORDER[-1]
@@ -58,7 +58,7 @@ def test_opening_and_closing_share_one_ease_in_out_curve_and_duration() -> None:
 
 @pytest.mark.browser
 @pytest.mark.parametrize("address", ["/#contents", "/#about"])
-def test_the_first_and_last_spreads_have_inside_covers_laid_out_by_layout_json(browser_page, address) -> None:
+def test_the_first_spread_has_the_inside_cover_and_the_end_is_the_back_cover(browser_page, address) -> None:
     page, base = browser_page
     page.set_viewport_size(DESKTOP)
     page.goto(base + address)
@@ -72,7 +72,6 @@ def test_the_first_and_last_spreads_have_inside_covers_laid_out_by_layout_json(b
     assert page.evaluate("location.hash") == "#contents"
 
     page.goto(base + "/#say-hi")
-    page.wait_for_selector(".nb-page.r .cover-inside--back")
-    page.wait_for_selector(".nb-page.l .contact")  # lands when the turning page does
-    assert page.locator(".cover-inside--back > *").count() == 0  # nothing laid out for the back yet
+    page.wait_for_selector("#notebook.is-back .nb-page.l .backboard")  # lands when the board does
+    assert page.locator(".nb-page.r").is_hidden() and page.locator(".cover-inside--back").count() == 0  # no empty spread
     assert page.locator(".nb-page.r .toc").count() == 0

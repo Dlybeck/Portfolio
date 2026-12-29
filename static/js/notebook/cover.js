@@ -16,8 +16,9 @@ const FADE_MS = 260; // with reduced motion the cover fades instead of swinging
  * @param {HTMLElement} o.book  the .nb-book element
  * @param {boolean} o.phone
  * @param {() => void} o.onTap   the visitor tapped, clicked or swiped the cover
+ * @param {() => void} o.onSwipeBack  the visitor pulled the shut cover the other way, round to the back
  */
-export function createCover({ root, book, phone, onTap }) {
+export function createCover({ root, book, phone, onTap, onSwipeBack }) {
   let leaf = null;
   let timer = 0;
   let moving = 0;
@@ -55,17 +56,20 @@ export function createCover({ root, book, phone, onTap }) {
     // A swipe to the left opens the cover wherever it ends; one that starts on a sticker belongs to the sticker.
     let startX = null;
     let onSticker = false;
-    leaf.addEventListener("pointerdown", (e) => { onSticker = Boolean(e.target.closest(".wd")); startX = onSticker ? null : e.clientX; }, true);
+    let swipedBack = false; // the click that follows a swipe back is not a tap
+    leaf.addEventListener("pointerdown", (e) => { swipedBack = false; onSticker = Boolean(e.target.closest(".wd")); startX = onSticker ? null : e.clientX; }, true);
     leaf.addEventListener("pointerup", (e) => {
       const swiped = startX !== null && e.clientX - startX < -30;
+      swipedBack = startX !== null && e.clientX - startX > 60;
       startX = null;
       if (swiped) onTap();
+      else if (swipedBack) onSwipeBack?.();
     }, true);
     leaf.addEventListener("pointerdown", (e) => e.stopPropagation());
     leaf.addEventListener("pointerup", (e) => e.stopPropagation());
     leaf.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (!onSticker) onTap(); // a press that began on a sticker and ended elsewhere is not a tap on the cover
+      if (!onSticker && !swipedBack) onTap(); // a press that began on a sticker and ended elsewhere is not a tap on the cover
     });
 
     if (!swingShut) return;
@@ -101,8 +105,8 @@ export function createCover({ root, book, phone, onTap }) {
       setCovered(true);
       build({ swingShut: animate });
     },
-    /** Swing the cover open to the left. */
-    open() {
+    /** Swing the cover open to the left (or, with `animate: false`, just take it away). */
+    open({ animate = true } = {}) {
       closed = false;
       clearTimeout(timer);
       root.classList.remove("is-closed");
@@ -110,6 +114,7 @@ export function createCover({ root, book, phone, onTap }) {
       const gone = leaf;
       leaf = null;
       if (!gone) return;
+      if (!animate) { swing?.cancel(); root.classList.remove("is-opening"); gone.remove(); return; }
       if (!phone) gone.querySelector(".back").replaceChildren(backFace()); // the page now showing, not the one it was built over
       if (reducedMotion()) {
         gone.style.transition = `opacity ${FADE_MS}ms ease`;

@@ -152,6 +152,17 @@ body {
 .nb-ear[disabled] { display: none; }
 .nb-hint-flip { position: absolute; right: 52px; bottom: 40px; rotate: -6deg; color: var(--nb-pen); pointer-events: none; z-index: 7; font: 700 1.25rem/1 var(--font-hand); transition: opacity 0.4s; }
 
+/* The one link outside the notebook, quiet in the bottom left corner. Without scripts it is a line after the pages.
+   On a phone it sits beside the wheel, on two lines so it stays clear of it. */
+.nb-made { display: block; width: fit-content; margin: 0 auto 24px; color: var(--ink-2); font: 500 0.75rem / 1.35 var(--font-mono); letter-spacing: 0.02em; text-underline-offset: 3px; }
+.nb-made:hover { color: var(--ink); }
+.js .nb-made { position: absolute; z-index: 13; left: 8px; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); margin: 0; padding: 4px 2px; }
+.js .nb-made span { display: block; }
+@media (min-width: 900px), (orientation: landscape) and (min-width: 640px), (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  .js .nb-made { left: 24px; bottom: 14px; }
+  .js .nb-made span { display: inline; }
+}
+
 /* browsers that know the dynamic viewport height use it, so the phone's toolbar does not cover the wheel */
 @supports (height: 100dvh) {
   .nb-book { --avail-h: calc(100dvh - 70px - var(--nb-wheel-room) - env(safe-area-inset-bottom, 0px)); }

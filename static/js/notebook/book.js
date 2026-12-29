@@ -8,6 +8,7 @@
 
 import { insideCover } from "./inside.js?v=2";
 import { el, reducedMotion, tuckScale } from "./motion.js";
+import { edgeOffset } from "./swing.js?v=3";
 
 const TURN_MS = 720; // one page, turned by itself
 const JUMP_MS = 850; // about how long a jump over many pages takes, however many there are
@@ -33,11 +34,16 @@ const uneased = (d) => Math.acos(1 - 2 * clamp01(d)) / Math.PI;
  * @param {(side: HTMLElement) => void} [o.onFill]  a page was written onto a side of the book
  * @param {(sides: HTMLElement[]) => void} [o.onSettled]  the book has stopped turning
  * @param {(e: PointerEvent) => boolean} [o.canDrag]  false while the pages may not be dragged (the cover is shut)
+ * @param {() => void} [o.onPastEnd]  the shut back cover was pulled on, past the last view
  */
-export function createBook({ root, data, sources, mode, onView, onFill, onSettled, canDrag = () => true }) {
+export function createBook({ root, data, sources, mode, onView, onFill, onSettled, canDrag = () => true, onPastEnd }) {
   const phone = mode === "phone";
   const order = phone ? data.phone : data.desktop;
   const total = order.length;
+  // The last view is not a page: it is the notebook shut, showing its back cover. The leaf that leads to it is the back board
+  // itself (BOARD), the front cover's mirror, and the pages are counted without it.
+  const BOARD = total - 2;
+  const pages = total - 1;
 
   root.insertAdjacentHTML(
     "beforeend",
@@ -76,6 +82,16 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   let holdUntil = 0;
   let pendingAnchor = null;
   let whenRest = null;
+  const isBack = (id) => data.pages[id].layout === "back";
+
+  /** The back cover's face: the board's stitching and elastic, mirrored from the front, with the words printed on it. */
+  function backBoard(page) {
+    const board = el("div", "backboard");
+    const trim = (cls) => el("i", cls, { "aria-hidden": "true" });
+    board.append(trim("back-stitch"), trim("back-band"), ...page.childNodes);
+    page.append(board);
+    return page;
+  }
 
   // ---------- which page is on which side ----------
   /** The list pages are not spreads on desktop: a list folds into its first story. */
@@ -100,12 +116,12 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
 
   /** The element(s) a page is made of: one on a phone, a left and a right on desktop. */
   function compose(id) {
-    if (phone) return [wrap(sectionsOf(id))];
+    if (phone) return [isBack(id) ? backBoard(wrap(sectionsOf(id))) : wrap(sectionsOf(id))];
     const info = data.pages[id];
-    // like a real notebook: the first page sits alone on the right of the inside front cover, and the last page
-    // sits alone on the left of the inside back cover; both covers are bare, ready for stickers
+    // like a real notebook: the first page sits alone on the right of the inside front cover (bare, ready for stickers),
+    // and after the last spread the book is shut on its back cover, which lies where the left page did
     if (info.layout === "front") return [insideCover("front"), wrap(sectionsOf(id))];
-    if (info.layout === "back") return [wrap(sectionsOf(id)), insideCover("back")];
+    if (info.layout === "back") return [backBoard(wrap(sectionsOf(id))), el("div", "page")];
     if (info.layout === "split") {
       const parts = sectionsOf(id);
       const at = info.split ?? 1;
@@ -120,7 +136,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
 
   /** The "p.N" beside each entry of a contents or list page: its width reflows the entry, so a face must have them before it turns. */
   function numberSlots(scope) {
-    for (const slot of scope.querySelectorAll("[data-pg-for]")) slot.textContent = `p.${numberOf(slot.dataset.pgFor)}`;
+    for (const slot of scope.querySelectorAll("[data-pg-for]")) slot.textContent = isBack(slot.dataset.pgFor) ? "back cover" : `p.${numberOf(slot.dataset.pgFor)}`;
   }
 
   const flying = () => leaves.size > 0 || raf !== 0;
@@ -160,7 +176,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
 
   /**
    * What belongs to one side of the book: the left side's folio and whether it is the inside front cover, the right side's page
-   * number and whether it is the inside back cover. They follow the page that is actually on that side, so while a leaf is in the
+   * number. They follow the page that is actually on that side, so while a leaf is in the
    * air they change when that side's page does (the leaf's start side at once, its landing side when it lands), never early.
    * (A folio or a corner fold that shows up over a bare inside cover before the page has landed was this.)
    */
@@ -170,7 +186,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     if (phone) {
       // one page: its number and which corners it has
       const i = order.indexOf(id);
-      pnR.textContent = `p.${i + 1} of ${total}`;
+      pnR.textContent = `p.${i + 1} of ${pages}`;
       return;
     }
     const layout = data.pages[id].layout;
@@ -178,7 +194,6 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
       root.classList.toggle("is-first-spread", layout === "front");
       pnL.textContent = sectionTab(id);
     } else {
-      root.classList.toggle("is-last-spread", layout === "back");
       pnR.textContent = `p.${order.indexOf(id) + 1}`;
     }
   }
@@ -190,8 +205,10 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     root.dispatchEvent(new CustomEvent("nb:view", { detail: id }));
     const title = data.pages[id].title;
     const layout = data.pages[id].layout;
-    inL.setAttribute("aria-label", phone ? title : layout === "front" ? "Inside front cover" : `${title}, left page`);
-    inR?.setAttribute("aria-label", layout === "back" ? "Inside back cover" : `${title}, right page`);
+    const shutBack = layout === "back";
+    inL.setAttribute("aria-label", shutBack ? `${title}, back cover` : phone ? title : layout === "front" ? "Inside front cover" : `${title}, left page`);
+    inR?.setAttribute("aria-label", `${title}, right page`);
+    prev.setAttribute("aria-label", shutBack ? "Open at the last page" : "Previous page");
     root.classList.toggle("is-turned", i > 0);
     prev.disabled = i <= 0;
     next.disabled = i >= total - 1;
@@ -206,6 +223,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     const i = order.indexOf(id);
     const layout = data.pages[id].layout;
     const bits = [];
+    if (layout === "back") return bits; // a cover has no folio and no corner fold
     const folio = (cls, text) => {
       const n = el("span", `face-pn ${cls}`, { "aria-hidden": "true" });
       n.textContent = text;
@@ -213,13 +231,13 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     };
     const ear = (cls) => bits.push(el("i", `face-ear ${cls}`, { "aria-hidden": "true" }));
     if (phone) {
-      folio("rgt", `p.${i + 1} of ${total}`);
+      folio("rgt", `p.${i + 1} of ${pages}`);
       if (i > 0) ear("prev");
       if (i < total - 1) ear("next");
     } else if (side === "L" && layout !== "front") {
       folio("lft", sectionTab(id));
       ear("prev");
-    } else if (side === "R" && layout !== "back") {
+    } else if (side === "R") {
       folio("rgt", `p.${i + 1}`);
       if (i < total - 1) ear("next");
     }
@@ -263,7 +281,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   }
 
   function announce(id) {
-    status.textContent = `${data.pages[id].title}, page ${order.indexOf(id) + 1} of ${total}`;
+    status.textContent = isBack(id) ? `${data.pages[id].title}, the back cover` : `${data.pages[id].title}, page ${order.indexOf(id) + 1} of ${pages}`;
   }
 
   // ---------- the leaves ----------
@@ -297,7 +315,22 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     const back = el("div", "face back");
     leaf.append(front, back);
     const placed = [];
-    if (phone) {
+    if (k === BOARD) {
+      // The back board swinging over, the front cover's mirror. On desktop it carries the last right page on its inside and
+      // lands on the left, back cover up. On a phone it is hinged on the right (its spine) and comes in over the last page.
+      leaf.classList.add("is-board");
+      if (phone) {
+        leaf.style.transformOrigin = "right center";
+        dress(front, "L", order[k + 1], placed);
+      } else {
+        leaf.style.transformOrigin = "left center"; // the spine
+        const inside = el("div", "board-page r-face");
+        front.classList.add("board-in");
+        front.append(inside);
+        dress(inside, "R", order[k], placed);
+        dress(back, "L", order[k + 1], placed);
+      }
+    } else if (phone) {
       Object.assign(leaf.style, { left: 0, right: 0, transformOrigin: "left center" });
       dress(front, "L", order[k], placed);
     } else {
@@ -322,11 +355,14 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     for (let k = landed; k < lifted; k++) {
       const leaf = leaves.get(k) ?? makeLeaf(k);
       const angle = -180 * turned[k];
-      leaf.style.transform = phone ? `rotateY(${angle}deg) scaleX(${tuckScale(angle)})` : `rotateY(${angle}deg)`;
+      if (phone && k === BOARD) leaf.style.transform = `rotateY(${180 + angle}deg) scaleX(${tuckScale(-180 - angle)})`;
+      else leaf.style.transform = phone ? `rotateY(${angle}deg) scaleX(${tuckScale(angle)})` : `rotateY(${angle}deg)`;
       leaf.style.zIndex = turned[k] < 0.5 ? 40 - k : 20 + k; // the top of the right-hand stack, then of the left-hand one
     }
     if (phone) {
-      if (shown.L !== order[lifted]) fill("L", order[lifted]);
+      // the back board lands over the last page, so that page stays underneath until it has
+      const under = lifted > BOARD && landed <= BOARD ? BOARD : lifted;
+      if (shown.L !== order[under]) fill("L", order[under]);
     } else {
       if (shown.L !== order[landed]) fill("L", order[landed]);
       if (shown.R !== order[lifted]) fill("R", order[lifted]);
@@ -336,6 +372,27 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
       leaf.remove();
       leaves.delete(k);
     }
+    boardAt(turned[BOARD]);
+  }
+
+  /**
+   * What goes with the back board as it swings: the book sliding to centre the shut cover, the board's clip and the tabs
+   * riding on its free edge. Lying flat, either way, the stylesheet holds all of it (.is-back).
+   */
+  let boardShown = 0;
+  function boardAt(p) {
+    if (p === boardShown) return;
+    boardShown = p;
+    const swinging = p > 0 && p < 1;
+    root.classList.toggle("is-backing", swinging);
+    root.classList.toggle("is-back", p >= 1);
+    if (phone) return;
+    book.style.transform = swinging ? `translateX(${(0.25 * book.offsetWidth * p).toFixed(2)}px)` : "";
+    const rim = parseFloat(getComputedStyle(root).getPropertyValue("--nb-rim")) || 12;
+    const half = book.offsetWidth / 2 + rim;
+    // the board's free edge from the spine (to its right, then to its left), brought in by the rim to where the tabs sit
+    const edge = edgeOffset(half, p, parseFloat(getComputedStyle(book).perspective) || 2400) * (1 - rim / half);
+    root.dispatchEvent(new CustomEvent("nb:board", { detail: swinging ? { edge, over: p >= 0.5 } : null }));
   }
 
   const wanted = (k) => clamp01(goal - k);
@@ -477,7 +534,12 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   function lift(e, dx) {
     const dir = dx < 0 ? 1 : -1;
     const from = order.indexOf(current);
-    if (!order[from + dir]) return;
+    if (!order[from + dir]) {
+      if (dir < 0 || !isBack(current) || flying()) return; // only the shut back cover can be pulled on past the end
+      press.dir = dir;
+      press.pastEnd = true;
+      return;
+    }
     press.dir = dir;
     press.travel = book.offsetWidth * (phone ? 0.8 : 0.45);
     // a book still turning is left to finish; letting go then turns one more page
@@ -492,7 +554,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   }
 
   function pull(dx) {
-    if (press.leaf === null) return;
+    if (press.pastEnd || press.leaf === null) return;
     const amount = clamp01((-dx * press.dir) / press.travel);
     goal = press.dir > 0 ? press.leaf + amount : press.leaf + 1 - amount;
     timed = false;
@@ -505,6 +567,10 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     press = null;
     book.classList.remove("is-grabbing");
     if (!was?.dir) return;
+    if (was.pastEnd) {
+      if (!cancelled && was.x - e.clientX >= SWIPE_MIN) onPastEnd?.();
+      return;
+    }
     const dx = e.clientX - was.x;
     const along = -dx * was.dir;
     const quick = e.timeStamp - was.at < 900;

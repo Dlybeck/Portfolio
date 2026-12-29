@@ -34,9 +34,17 @@ export function createTabs({ root, book, data, addressOf }) {
   root.addEventListener("nb:view", onView);
   if (root.dataset.page) mark(root.dataset.page);
 
+  // While the back board swings over, the tabs ride on its free edge, and turn to stick out the other way past upright
+  const onBoard = ({ detail }) => {
+    nav.style.left = detail ? `calc(50% + ${detail.edge.toFixed(1)}px)` : "";
+    nav.classList.toggle("is-over", Boolean(detail?.over));
+    nav.classList.toggle("is-riding", Boolean(detail));
+  };
+  root.addEventListener("nb:board", onBoard);
+
   // While the cover is shut the tabs only peek out: a mouse can still use them, but a keyboard or screen reader skips them
   const hideWhenShut = () => {
-    const shut = root.classList.contains("is-closed");
+    const shut = root.classList.contains("is-closed") || root.classList.contains("is-back");
     if (shut) nav.setAttribute("aria-hidden", "true");
     else nav.removeAttribute("aria-hidden");
     for (const tab of nav.children) tab.tabIndex = shut ? -1 : 0;
@@ -49,6 +57,7 @@ export function createTabs({ root, book, data, addressOf }) {
     destroy() {
       watch.disconnect();
       root.removeEventListener("nb:view", onView);
+      root.removeEventListener("nb:board", onBoard);
       nav.remove();
     },
   };

@@ -70,8 +70,7 @@
 .nb-in > .page:has(> .backboard) { height: 100%; }
 .backboard {
   position: relative; min-height: 100%; container-type: inline-size; color: var(--ink-fixed); border-radius: inherit;
-  display: grid; align-content: center; padding: 24px 0;
-  background-color: var(--nb-kraft);
+    background-color: var(--nb-kraft);
   background-image: radial-gradient(rgba(60, 40, 10, 0.14) 1px, transparent 1.3px), radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1.3px);
   background-size: 6px 6px, 9px 9px; background-position: 0 0, 3px 4px;
   box-shadow: inset -26px 0 0 rgba(0, 0, 0, 0.3), inset -27px 0 0 rgba(255, 255, 255, 0.1);
@@ -81,25 +80,35 @@
   position: absolute; left: 4.5cqw; top: -2px; bottom: -2px; width: 9px; pointer-events: none;
   background: var(--nb-spine); border-left: 1px solid #000; border-right: 1px solid #000; box-shadow: 2px 0 0 rgba(0, 0, 0, 0.2);
 }
-.backboard .found { margin: 0; padding: 0 calc(26px + 4cqw) 0 calc(4.5cqw + 9px + 4cqw); text-align: center; min-width: 0; }
-.backboard .found h2 {
-  display: block; background: none; width: auto; margin: 0 0 16px; padding: 0 0 10px; color: inherit; border-bottom: 1.5px solid rgba(20, 28, 43, 0.75);
-  font: 700 clamp(1.7rem, 9cqw, 2.6rem) / 1.1 var(--font-hand); letter-spacing: 0;
+/* the three stickers on it: the same die-cut vinyl as the front's (stickers.css), placed here in cqw and cqh of the board */
+.backboard .back-stickers { position: absolute; inset: 0; container-type: size; margin: 0; padding: 0; }
+.back-stickers ul { list-style: none; margin: 0; padding: 0; }
+.back-stickers li { margin: 0; }
+.back-stickers .wd { display: block; }
+.back-stickers .wd > svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(1.1px 0 0 #fff) drop-shadow(-1.1px 0 0 #fff) drop-shadow(0 1.1px 0 #fff) drop-shadow(0 -1.1px 0 #fff); }
+.back-stickers .wd-email { width: 68cqw; }
+.back-stickers .wd-github { width: 55cqw; }
+.back-stickers .wd-linkedin { width: 38cqw; }
+.backboard .back-stickers li { position: absolute; }
+.backboard .bk-email { left: 19cqw; top: 7cqh; rotate: -4deg; }
+.backboard .bk-github { left: 13cqw; top: 38.5cqh; rotate: -6deg; }
+.backboard .bk-linkedin { left: 49cqw; top: 67cqh; rotate: 7deg; }
+/* without scripts the page is a plain document: the stickers simply follow one another */
+.nb-sources .back-stickers { container-type: inline-size; max-width: 360px; }
+.nb-sources .back-stickers li { display: block; position: static; width: auto; margin: 0 0 20px; }
+/* a touch of life, like the front's: the hand waves, the squares light in turn, the cursor blinks. Never delays the link. */
+.back-stickers .bk-wave { transform-box: view-box; transform-origin: 18px 62px; }
+.back-stickers .wd:is(:active, :focus-visible) .bk-wave { animation: bk-wave 0.7s ease-in-out; }
+.back-stickers .wd:is(:active, :focus-visible) .bk-lit { animation: bk-lit 0.5s ease-in-out calc(var(--c) * 45ms); }
+.back-stickers .wd:is(:active, :focus-visible) .bk-caret { animation: bk-caret 0.35s steps(1) 3; }
+@media (hover: hover) {
+  .back-stickers .wd:hover .bk-wave { animation: bk-wave 0.7s ease-in-out; }
+  .back-stickers .wd:hover .bk-lit { animation: bk-lit 0.5s ease-in-out calc(var(--c) * 45ms); }
+  .back-stickers .wd:hover .bk-caret { animation: bk-caret 0.35s steps(1) 3; }
 }
-.backboard .found h2::before, .backboard .found h2::after { content: none; }
-.backboard .found .owner { margin: 0 0 6px; font: 800 1.25rem / 1.3 var(--font-sans); }
-.backboard .found ul { list-style: none; margin: 0; padding: 0; }
-.backboard .found a {
-  display: block; min-height: 44px; padding: 12px 0; color: var(--ink-fixed);
-  font: 600 clamp(0.75rem, 3.8cqw, 0.95rem) / 1.3 var(--font-mono); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere;
-}
-/* a very small book (a phone on its side): the words take the board's margins back */
-@container (max-width: 240px) {
-  .backboard .found { padding: 0 30px 0 calc(4.5cqw + 13px); }
-  .backboard .found h2 { font-size: 1.5rem; }
-  .backboard .found a { font-size: 0.66rem; }
-}
-.nb-sources .found ul { padding-left: 1.2em; }
+@keyframes bk-wave { 25%, 70% { rotate: -14deg; } 48% { rotate: 6deg; } }
+@keyframes bk-lit { 50% { opacity: 0.35; } }
+@keyframes bk-caret { 50% { opacity: 0; } }
 
 .nb.is-back .nb-pn, .nb.is-backing .nb-pn.rgt, .nb.is-back .nb-hint-flip, .nb.is-backing .nb-hint-flip,
 .nb.is-back .nb-ear.next, .nb.is-backing .nb-ear.next, .nb.is-backing .nb-ear.prev, .nb.is-backing .nb-pn.lft { visibility: hidden; }

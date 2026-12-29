@@ -84,7 +84,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   let whenRest = null;
   const isBack = (id) => data.pages[id].layout === "back";
 
-  /** The back cover's face: the board's stitching and elastic, mirrored from the front, with the words printed on it. */
+  /** The back cover's face: the board's stitching and elastic, mirrored from the front, with its stickers on it. */
   function backBoard(page) {
     const board = el("div", "backboard");
     const trim = (cls) => el("i", cls, { "aria-hidden": "true" });

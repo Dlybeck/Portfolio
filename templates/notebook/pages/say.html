@@ -1,10 +1,10 @@
 <article class="page" id="page-say" data-page="say" aria-label="Say hi">
-  <section class="found">
-    <h2>If found, return to</h2>
-    <p class="owner">David Lybeck</p>
+  {# The back cover: three stickers, each a plain link to one of CONTACTS. The drawing carries the address; the link's name says it. #}
+  <section class="back-stickers">
     <ul>
-      {% for c in content.CONTACTS %}
-      <li><a href="{{ c.href }}"{% if c.href.startswith("http") %} target="_blank" rel="noopener"{% endif %}>{{ c.text | replace("/in/", "/in/<wbr>" | safe) }}</a></li>
+      {% for c in content.CONTACTS %}{% set key = c.label | lower %}
+      <li class="wd-slot bk-{{ key }}"><a class="wd wd-{{ key }}" href="{{ c.href }}" aria-label="{{ c.label }} {{ c.text }}"{% if c.href.startswith("http") %} target="_blank" rel="noopener"{% endif %}>
+        {% include "notebook/stickers/" ~ key ~ ".svg" %}<i class="wd-mt" aria-hidden="true"></i></a></li>
       {% endfor %}
     </ul>
   </section>

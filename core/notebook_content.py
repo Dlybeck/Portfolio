@@ -464,7 +464,7 @@ MODELS = {'puzzles': [{'name': 'My first puzzle box',
             'links': [],
             'close': 'Close it'}]}
 
-# The back cover (the Say hi tab), in the order printed on it
+# The back cover (the Say hi tab): one sticker each, top to bottom (templates/notebook/stickers/)
 CONTACTS = [
     {"label": "Email", "text": "Dlybeck383@gmail.com", "href": "mailto:Dlybeck383@gmail.com"},
     {"label": "GitHub", "text": "github.com/Dlybeck", "href": "https://github.com/Dlybeck"},

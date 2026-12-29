@@ -162,6 +162,8 @@ body {
   .js .nb-made { left: 24px; bottom: 14px; }
   .js .nb-made span { display: inline; }
 }
+/* the narrowest phones: the wheel comes nearly to the edge, so the link sits higher, above its curve */
+@media (max-width: 340px) and (orientation: portrait) { .js .nb-made { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); } }
 
 /* browsers that know the dynamic viewport height use it, so the phone's toolbar does not cover the wheel */
 @supports (height: 100dvh) {

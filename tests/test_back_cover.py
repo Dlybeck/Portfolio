@@ -58,10 +58,49 @@ def test_the_back_cover_is_not_a_page() -> None:
 
 def test_without_scripts_the_contacts_and_the_link_are_in_the_html(client) -> None:
     html = client.get("/").text
-    assert "If found, return to" in html and "David Lybeck</p>" in html
+    assert "If found, return to" not in html
     assert html.index("mailto:Dlybeck383@gmail.com") < html.index('href="https://github.com/Dlybeck"') < html.index("linkedin.com/in/davidlybeck\"")
     assert "Curious how this notebook was made" not in html
     assert 'class="nb-made" href="/projects/websites/this_website"' in html
+
+
+LINKS = [
+    ("Email Dlybeck383@gmail.com", "mailto:Dlybeck383@gmail.com", "Dlybeck383@gmail.com"),
+    ("GitHub github.com/Dlybeck", "https://github.com/Dlybeck", "github.com/Dlybeck"),
+    ("LinkedIn linkedin.com/in/davidlybeck", "https://www.linkedin.com/in/davidlybeck", "davidlybeck"),
+]
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (390, 844), (320, 568)], ids=lambda s: f"{s[0]}x{s[1]}")
+def test_each_of_the_three_stickers_is_a_link_that_a_click_follows(browser_page, size) -> None:
+    page, errors = open_at(browser_page, "/#say-hi", {"width": size[0], "height": size[1]})
+    # note where a click would go instead of leaving the site; `followed` says nothing cancelled it
+    page.evaluate("""() => { window.followed = []; addEventListener('click', e => {
+        const a = e.target.closest('a'); if (a && !e.defaultPrevented) window.followed.push(a.getAttribute('href'));
+        e.preventDefault(); }); }""")
+    for name, href, written in LINKS:
+        link = page.get_by_role("link", name=name, exact=True)
+        assert link.get_attribute("href") == href
+        assert written in link.locator("svg").text_content()
+        box = link.bounding_box()
+        assert box["width"] >= 44 and box["height"] >= 44
+        link.click()
+    assert page.evaluate("window.followed") == [href for _, href, _ in LINKS]
+    assert where(page) == "say"
+    assert errors == []
+
+
+def test_a_drag_that_starts_on_a_sticker_turns_the_page_and_follows_nothing(browser_page) -> None:
+    page, errors = open_at(browser_page, "/#say-hi", DESKTOP)
+    box = page.locator(".backboard .wd-github").bounding_box()
+    x, y = box["x"] + 30, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 250, y, steps=8)
+    page.mouse.up()
+    settle(page)
+    assert where(page) == "tennis"
+    assert len(page.context.pages) == 1 and errors == []
 
 
 @pytest.mark.parametrize("viewport", SIZES, ids=IDS)
@@ -74,7 +113,7 @@ def test_the_old_address_lands_on_the_shut_back_cover_with_live_links(browser_pa
         assert link.is_visible()
         box = link.bounding_box()
         assert box["height"] >= 40 and box["x"] >= 0 and box["x"] + box["width"] <= viewport["width"]
-        assert link.evaluate("a => { const r = a.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === a; }")
+        assert link.evaluate("a => { const r = a.getBoundingClientRect(); return a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }")
     assert page.locator(".wheel-name b").inner_text() == "Say hi"
     assert page.locator(".wheel-name small").inner_text() == ""
     assert page.locator("#nb-status").inner_text() == "Say hi, the back cover"
@@ -82,7 +121,7 @@ def test_the_old_address_lands_on_the_shut_back_cover_with_live_links(browser_pa
     # keyboard: the links are reachable, and nothing hidden under the board is
     page.locator(".backboard a").first.focus()
     page.keyboard.press("Tab")
-    assert page.evaluate("document.activeElement.textContent") == "github.com/Dlybeck"
+    assert page.evaluate("document.activeElement.getAttribute('aria-label')") == "GitHub github.com/Dlybeck"
     assert errors == []
 
 
@@ -250,13 +289,13 @@ def test_the_tab_and_the_contents_link_reach_it_from_open_or_shut(browser_page, 
     assert errors == []
 
 
-@pytest.mark.parametrize("size", [(1280, 720), (1440, 900), (1920, 1080), (360, 740), (390, 844), (844, 390)], ids=lambda s: f"{s[0]}x{s[1]}")
+@pytest.mark.parametrize("size", [(1280, 720), (1440, 900), (1920, 1080), (320, 568), (360, 740), (390, 844), (844, 390)], ids=lambda s: f"{s[0]}x{s[1]}")
 def test_the_made_link_sits_bottom_left_clear_of_everything(browser_page, size) -> None:
     viewport = {"width": size[0], "height": size[1]}
     page, errors = open_at(browser_page, "/jobs", viewport)
     link = page.locator(".nb-made")
     box = link.bounding_box()
-    assert box["x"] < 40 and box["y"] + box["height"] > size[1] - 40
+    assert box["x"] < 40 and box["y"] + box["height"] > size[1] - (80 if size[0] <= 340 else 40)  # higher on the narrowest, above the wheel
     assert box["x"] >= 0 and box["y"] + box["height"] <= size[1]
     others = [".nb-book", ".nb-ear.prev", ".nb-ear.next"]
     for selector in others:

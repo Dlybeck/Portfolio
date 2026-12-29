@@ -21,7 +21,7 @@ The closed front of the Notebook, a kraft worn cover with live vinyl stickers. O
 _Avoid_: Landing page, splash screen
 
 **Back Cover**:
-The notebook shut and seen from behind, after the last Page: "If found, return to" and David's contact links. The Say hi tab leads to it. Turning on from it comes round to the Cover.
+The notebook shut and seen from behind, after the last Page, with a Sticker for each of David's contact links. The Say hi tab leads to it. Turning on from it comes round to the Cover.
 _Avoid_: Contact page, Say hi page
 
 **Page**:
@@ -41,7 +41,7 @@ The list of what is in the Notebook, and the lists of stories at the front of Pr
 _Avoid_: Sitemap, navbar
 
 **Sticker**:
-A live vinyl object on the Cover that does something small when touched (the name tag, the scanner pad, the tennis ball). Decoration with a point of view, not navigation.
+A vinyl object on the Cover or the Back Cover. On the Cover it does something small when touched (the name tag, the scanner pad, the tennis ball): decoration with a point of view, not navigation. On the Back Cover each one is a contact link.
 _Avoid_: Button, widget
 
 **Destination Link**:

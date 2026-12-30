@@ -65,10 +65,12 @@
 .nb--phone.is-closed .nb-tab, .nb--phone.is-closed .nb-tab[aria-current] { transform: translateX(-6px); color: transparent; } /* a 6px edge past the cover board, no words */
 
 .nb--phone.is-back .nb-tabs { left: auto; right: calc(100% + 8px - var(--tab-v)); }
-.nb--phone.is-back .nb-tab { padding: 2px 10px 2px 0; }
-.nb--phone.is-back .nb-tab::before { inset: 0 10px 0 0; border: var(--edge) solid var(--nb-edge); border-right: 0; border-radius: 6px 0 0 6px; }
-.nb--phone.is-back .nb-tab, .nb--phone.is-back .nb-tab[aria-current] { transform: translateX(6px); color: transparent; }
-.nb--phone.is-backing .nb-tabs { visibility: hidden; } /* the board crosses them from that side */
+.nb--phone.is-back .nb-tab, .nb--phone .nb-tabs.is-over .nb-tab { padding: 2px 10px 2px 0; }
+.nb--phone.is-back .nb-tab::before, .nb--phone .nb-tabs.is-over .nb-tab::before { inset: 0 10px 0 0; border: var(--edge) solid var(--nb-edge); border-right: 0; border-radius: 6px 0 0 6px; }
+.nb--phone.is-back .nb-tab, .nb--phone.is-back .nb-tab[aria-current], .nb--phone .nb-tabs.is-over .nb-tab { transform: translateX(6px); color: transparent; }
+/* riding the back board's free edge (tabs.js): over the board while it is on the right, behind it once it is past upright */
+.nb--phone .nb-tabs.is-riding:not(.is-over) { z-index: 50; }
+.nb--phone .nb-tabs.is-over { translate: -100% 0; }
 
 @media (prefers-reduced-motion: reduce) { .nb-tab, .nb--phone .nb-tab::before, .nb--phone.is-opening .nb-tab::before { transition: none; } }
 

@@ -8,7 +8,7 @@
 
 import { insideCover } from "./inside.js?v=2";
 import { el, reducedMotion, tuckScale } from "./motion.js";
-import { easeFrom, edgeOffset } from "./swing.js?v=3";
+import { easeFrom, edgeOffset } from "./swing.js?v=4";
 
 const TURN_MS = 720; // one page, turned by itself
 const JUMP_MS = 850; // about how long a jump over many pages takes, however many there are
@@ -337,20 +337,15 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     leaf.append(front, back);
     const placed = [];
     if (k === BOARD) {
-      // The back board swinging over, the front cover's mirror. On desktop it carries the last right page on its inside and
-      // lands on the left, back cover up. On a phone it is hinged on the right (its spine) and comes in over the last page.
+      // The back board swinging over on the spine, the front cover's mirror: the last page on its inside, the back cover
+      // outside. A phone's board is the same one, seen through a narrower window: the book slides along as it turns (boardAt).
       leaf.classList.add("is-board");
-      if (phone) {
-        leaf.style.transformOrigin = "right center";
-        dress(front, "L", order[k + 1], placed);
-      } else {
-        leaf.style.transformOrigin = "left center"; // the spine
-        const inside = el("div", "board-page r-face");
-        front.classList.add("board-in");
-        front.append(inside);
-        dress(inside, "R", order[k], placed);
-        dress(back, "L", order[k + 1], placed);
-      }
+      leaf.style.transformOrigin = "left center"; // the spine
+      const inside = el("div", phone ? "board-page" : "board-page r-face");
+      front.classList.add("board-in");
+      front.append(inside);
+      dress(inside, phone ? "L" : "R", order[k], placed);
+      dress(back, "L", order[k + 1], placed);
     } else if (phone) {
       Object.assign(leaf.style, { left: 0, right: 0, transformOrigin: "left center" });
       dress(front, "L", order[k], placed);
@@ -376,9 +371,7 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     for (let k = landed; k < lifted; k++) {
       const leaf = leaves.get(k) ?? makeLeaf(k);
       const angle = -180 * turned[k];
-      // (a phone's board is hinged at the screen's right: only its last quarter turn can be seen, so it makes just that one)
-      if (phone && k === BOARD) leaf.style.transform = `rotateY(${90 * (1 - turned[k])}deg)`;
-      else leaf.style.transform = phone ? `rotateY(${angle}deg) scaleX(${tuckScale(angle)})` : `rotateY(${angle}deg)`;
+      leaf.style.transform = phone && k !== BOARD ? `rotateY(${angle}deg) scaleX(${tuckScale(angle)})` : `rotateY(${angle}deg)`;
       leaf.style.zIndex = turned[k] < 0.5 ? 40 - k : 20 + k; // the top of the right-hand stack, then of the left-hand one
     }
     if (phone) {
@@ -398,8 +391,9 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
   }
 
   /**
-   * What goes with the back board as it swings: the book sliding to centre the shut cover, the board's clip and the tabs
-   * riding on its free edge. Lying flat, either way, the stylesheet holds all of it (.is-back).
+   * What goes with the back board as it swings: the book sliding to where the shut cover lies (on a phone that is its
+   * whole width, taking the spine from the left of the screen to the right), the board's clip, the pile of turned pages a
+   * phone slides into view, and the tabs riding on the board's free edge. Lying flat, either way, the stylesheet holds all of it (.is-back).
    */
   let boardShown = 0;
   function boardAt(p) {
@@ -408,12 +402,13 @@ export function createBook({ root, data, sources, mode, onView, onFill, onSettle
     const swinging = p > 0 && p < 1;
     root.classList.toggle("is-backing", swinging);
     root.classList.toggle("is-back", p >= 1);
-    if (phone) return;
-    book.style.transform = swinging ? `translateX(${(0.25 * book.offsetWidth * p).toFixed(2)}px)` : "";
+    root.style.setProperty("--nb-board-p", p);
+    book.style.transform = swinging ? `translateX(${((phone ? 1 : 0.25) * book.offsetWidth * p).toFixed(2)}px)` : "";
     const rim = parseFloat(getComputedStyle(root).getPropertyValue("--nb-rim")) || 12;
-    const half = book.offsetWidth / 2 + rim;
+    const half = (phone ? book.offsetWidth : book.offsetWidth / 2) + rim; // the board's width, spine to free edge
     // the board's free edge from the spine (to its right, then to its left), brought in by the rim to where the tabs sit
-    const edge = edgeOffset(half, p, parseFloat(getComputedStyle(book).perspective) || 2400) * (1 - rim / half);
+    const eye = phone ? book.offsetWidth / 2 : 0; // the perspective looks from the book's middle: the spine of a spread
+    const edge = edgeOffset(half, p, parseFloat(getComputedStyle(book).perspective) || 2400, eye) * (1 - rim / half);
     root.dispatchEvent(new CustomEvent("nb:board", { detail: swinging ? { edge, over: p >= 0.5 } : null }));
   }
 

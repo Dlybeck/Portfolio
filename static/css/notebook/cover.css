@@ -49,7 +49,7 @@
    left), a rim larger than the pages, and it lies where the left page did (on a phone, where the one page did). The leaf that
    swings over to it wears the same face, so nothing changes when it lands. */
 .nb-leaf.is-board { top: 0; bottom: calc(var(--nb-rim) * -1); left: 0; right: 0; }
-.nb--phone .nb-leaf.is-board { left: calc(var(--nb-rim) * -1); }
+.nb--phone .nb-leaf.is-board { right: calc(var(--nb-rim) * -1); }
 .nb--desktop .nb-leaf.is-board { left: 50%; top: calc(var(--nb-rim) * -1); right: calc(var(--nb-rim) * -1); }
 .nb .nb-leaf.is-board .face { background-image: none; box-shadow: none; }
 /* its inside, desktop: the board's kraft with the last right page set into it, exactly where that page lies */
@@ -59,6 +59,16 @@
 .board-page {
   position: absolute; left: 0; top: var(--nb-rim); bottom: var(--nb-rim); right: var(--nb-rim); overflow: hidden; border-radius: 0 3px 3px 0;
   background-color: var(--nb-paper); color: var(--nb-ink); border: var(--edge) solid var(--nb-edge); border-left: 0;
+}
+/* its inside, phone: the back board as it lies under the last page (.nb-back), with that page on it */
+.nb.nb--phone .nb-leaf.is-board .face.board-in { background: var(--nb-kraft); border: var(--edge) solid var(--ink-fixed); border-radius: var(--nb-board-r); box-shadow: var(--lift); }
+.nb--phone .board-page {
+  left: calc(var(--edge) * -1); top: calc(var(--edge) * -1); right: calc(var(--nb-rim) - var(--edge)); bottom: calc(var(--nb-rim) - var(--edge));
+  border-left: var(--edge) solid var(--nb-edge); border-radius: 3px;
+  background-image:
+    linear-gradient(90deg, transparent 11px, rgba(200, 64, 52, 0.42) 11px, rgba(200, 64, 52, 0.42) 12.5px, transparent 12.5px),
+    repeating-linear-gradient(transparent 0 25px, rgba(60, 104, 170, 0.2) 25px 26px);
+  background-size: 100% 100%, 100% 26px; background-position: 0 0, 0 14px;
 }
 /* the outside */
 .nb .nb-page:has(.backboard), .nb .nb-leaf.is-board .face:has(> .nb-in .backboard) {
@@ -114,8 +124,17 @@
 .nb.is-back .nb-ear.next, .nb.is-backing .nb-ear.next, .nb.is-backing .nb-ear.prev, .nb.is-backing .nb-pn.lft { visibility: hidden; }
 .nb.is-back .nb-band, .nb.is-backing .nb-band { opacity: 0; transition: none; }
 .nb.is-back .nb-page.r, .nb.is-backing .nb-page.r, .nb.is-back .nb-gutter, .nb.is-backing .nb-gutter { visibility: hidden; }
-.nb--phone.is-back .nb-book::before, .nb--phone.is-backing .nb-book::before { width: 0; transition: none; }
+/* A phone's turned pages, left of the spine. At rest only their edge shows; as the back board swings and the book slides
+   right they come into view, their left edge staying where it was on the screen (--nb-board-p is the board's turn, 0 to 1). */
+.nb.nb--phone.is-backing .nb-book::before {
+  width: calc(11px + var(--nb-board-p) * 100%); transition: none;
+  background: repeating-linear-gradient(90deg, var(--paper-note) 0 2px, #cfc6b0 2px 3px) left top / 11px 100% no-repeat,
+    repeating-linear-gradient(transparent 0 25px, rgba(60, 104, 170, 0.2) 25px 26px) 0 9px / 100% 26px var(--nb-paper);
+}
 .nb--phone.is-back .nb-back { visibility: hidden; }
+.nb.nb--phone.is-back .nb-book::before { transition: none; } /* the pages brought into view go at once, under the landed cover */
+/* while it swings, a phone's back board and last page are on the leaf, so nothing is left lying right of the spine */
+.nb--phone.is-backing .nb-back, .nb--phone.is-backing .nb-page { visibility: hidden; }
 @media (min-width: 900px), (orientation: landscape) and (min-width: 640px), (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
   .nb--desktop.is-back .nb-book { transform: translateX(calc(var(--bw) * 0.25)); }
   .nb--desktop.is-back .nb-back, .nb--desktop.is-backing .nb-back { clip-path: inset(calc(var(--nb-rim) * -1) 50% calc(var(--nb-rim) * -1) calc(var(--nb-rim) * -1)); }

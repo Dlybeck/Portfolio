@@ -36,7 +36,10 @@ export function createTabs({ root, book, data, addressOf }) {
 
   // While the back board swings over, the tabs ride on its free edge, and turn to stick out the other way past upright
   const onBoard = ({ detail }) => {
-    nav.style.left = detail ? `calc(50% + ${detail.edge.toFixed(1)}px)` : "";
+    // (the spine is the middle of a spread and the left side of a phone's page, where the tabs sit a little differently)
+    const at = detail?.edge.toFixed(1);
+    const phone = root.classList.contains("nb--phone");
+    nav.style.left = !detail ? "" : phone ? `calc(${at}px ${detail.over ? "-" : "+"} (8px - var(--tab-v)))` : `calc(50% + ${at}px)`;
     nav.classList.toggle("is-over", Boolean(detail?.over));
     nav.classList.toggle("is-riding", Boolean(detail));
   };

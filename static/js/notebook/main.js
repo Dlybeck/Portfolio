@@ -1,10 +1,10 @@
 // Starts the notebook: picks phone or desktop, builds the book, the wheel and the cover,
 // and keeps the address bar in step with the page that is showing.
 
-import { createBook } from "./book.js?v=7";
-import { createCover } from "./cover.js?v=8";
+import { createBook } from "./book.js?v=8";
+import { createCover } from "./cover.js?v=9";
 import { enhance, settled } from "./media.js";
-import { createTabs } from "./tabs.js?v=2";
+import { createTabs } from "./tabs.js?v=3";
 import { createWheel } from "./wheel.js?v=8";
 import { createWheelTip } from "./wheel-tip.js?v=1";
 import { watchScroll } from "./scroll.js?v=1";

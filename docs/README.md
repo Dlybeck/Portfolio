@@ -35,6 +35,7 @@ Browser tests share one Chromium per worker and get a fresh context each.
 - `templates/notebook/`: the page and the words on every notebook page
 - `static/js/notebook/`: the book (page turns), the wheel and the cover
 - `static/css/notebook/` and `static/dlybeck/`: styles and the dlybeck design system files
+- `core/discovery.py`: search, social and AI-readable information (`/llms.txt` is built from the notebook's own words)
 - `core/delivery.py`: compression and caching rules for static files
 - `scripts/build_notebook_images.py`: makes the phone-sized pictures in `static/img` from the originals in `static/images`
 - `scripts/build_social_image.py`: makes the link-preview picture from the running site

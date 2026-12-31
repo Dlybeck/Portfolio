@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from core.portfolio import PortfolioDocument
+from core.notebook_content import JOBS
+from core.portfolio import DOCUMENTS, PortfolioDocument
 
 
 SITE_URL = "https://davidlybeck.com"
@@ -40,6 +41,10 @@ PERSON_SCHEMA = {
         "@type": "Organization",
         "name": "Denali Advanced Integration",
     },
+    "alumniOf": {
+        "@type": "CollegeOrUniversity",
+        "name": "University of Puget Sound",
+    },
     "sameAs": [
         "https://github.com/Dlybeck",
         "https://www.linkedin.com/in/davidlybeck/",
@@ -60,3 +65,19 @@ def metadata_for(document: PortfolioDocument | None = None) -> DiscoveryMetadata
         description=document.description,
         canonical_url=f"{SITE_URL}{document.route}",
     )
+
+
+def _job_lines(job: dict) -> list[str]:
+    if "places" in job:
+        return [line for place in job["places"] for line in _job_lines(place)]
+    return [f"- **{job['role']}, {job['org']}** ({job['when']}): {job['text']}"]
+
+
+def llms_text() -> str:
+    """The notebook as plain Markdown for AI tools (llmstxt.org), built from the same words as the pages."""
+    lines = ["# David Lybeck", "", f"> {PRIMARY_DESCRIPTION}", "", PERSON_SCHEMA["description"], ""]
+    lines += ["## Work", "", *(line for job in JOBS for line in _job_lines(job)), ""]
+    lines += ["## Pages", ""]
+    lines += [f"- [{d.page_title}]({SITE_URL}{d.route}): {d.description}" for d in DOCUMENTS]
+    lines += ["", "## Elsewhere", "", *(f"- {url}" for url in PERSON_SCHEMA["sameAs"]), ""]
+    return "\n".join(lines)

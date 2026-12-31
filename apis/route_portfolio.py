@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from core import notebook, notebook_content
 from core.images import img_size
 from core.preload import notebook_scripts
-from core.discovery import PERSON_SCHEMA, SITE_URL, metadata_for
+from core.discovery import PERSON_SCHEMA, SITE_URL, llms_text, metadata_for
 from core.portfolio import DOCUMENTS, PortfolioDocument
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent.parent / "templates"))
@@ -41,6 +41,11 @@ async def home(request: Request):
 @portfolio_router.get("/robots.txt", include_in_schema=False)
 async def robots():
     return PlainTextResponse(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n")
+
+
+@portfolio_router.get("/llms.txt", include_in_schema=False)
+async def llms():
+    return PlainTextResponse(llms_text())
 
 
 @portfolio_router.get("/sitemap.xml", include_in_schema=False)

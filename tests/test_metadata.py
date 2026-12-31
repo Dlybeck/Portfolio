@@ -137,3 +137,16 @@ def test_social_preview_is_a_public_wide_webp(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/webp"
     assert len(response.content) > 20_000
+
+
+def test_llms_txt_gives_ai_tools_the_same_facts_as_the_notebook(client: TestClient) -> None:
+    response = client.get("/llms.txt")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.text.startswith("# David Lybeck\n")
+    for document in DOCUMENTS:
+        assert f"({SITE_URL}{document.route})" in response.text
+    for organization in ("Denali Advanced Integration", "ScribbleScan", "2nd Chair", "Portland Tennis Center"):
+        assert organization in response.text
+    assert "@" not in response.text  # no email address for scrapers

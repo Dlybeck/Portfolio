@@ -37,11 +37,12 @@ const RIM = 12;
 /**
  * The cover's visible free edge, as a distance from the spine in px (positive to the right, negative to the left).
  * `half` is the cover's width (spine to its free edge), `open` its progress 0 (shut) to 1 (flat on the left), `perspective` the book's.
- * A point at the free edge sits at x = half·cos(a) and, nearer the viewer, z = half·sin(a); the projection scales x by P / (P - z).
+ * A point at the free edge sits at x = half·cos(a) and, nearer the viewer, z = half·sin(a); the projection scales its distance
+ * from the eye line by P / (P - z). `eye` is where that line is, from the spine: 0 on a spread, half a page on a phone.
  */
-export function edgeOffset(half, open, perspective) {
+export function edgeOffset(half, open, perspective, eye = 0) {
   const a = Math.PI * open;
-  return (half * Math.cos(a) * perspective) / (perspective - half * Math.sin(a));
+  return eye + ((half * Math.cos(a) - eye) * perspective) / (perspective - half * Math.sin(a));
 }
 
 /**

@@ -316,3 +316,56 @@ def test_the_made_link_sits_bottom_left_clear_of_everything(browser_page, size) 
     settle(page, 2000)
     assert where(page) == "site"
     assert errors == []
+
+
+@pytest.mark.parametrize("size", [(390, 844), (320, 568), (768, 1024)], ids=lambda s: f"{s[0]}x{s[1]}")
+def test_on_one_page_the_spine_crosses_with_the_back_cover_as_it_swings(browser_page, size) -> None:
+    """Positions part way through, both ways. The board stays hinged on the spine, and the spine itself travels from the
+    page's left side to its right in step with the swing, so the shut cover is already where it lies when it lands."""
+    page, errors = open_at(browser_page, "/hobbies/tennis", {"width": size[0], "height": size[1]})
+
+    def look() -> dict:
+        return page.evaluate("""() => {
+            const box = (s) => { const n = document.querySelector(s); return n && n.getBoundingClientRect(); };
+            const book = box('.nb-book'), board = box('.nb-leaf.is-board'), under = document.querySelector('.nb-page');
+            return { spine: book.left, width: book.width, left: board && board.left, right: board && board.right,
+                     under: getComputedStyle(under).visibility, tab: box('.nb-tab').left };
+        }""")
+
+    start = page.locator(".nb-book").bounding_box()
+    spine, width = start["x"], start["width"]
+    travel = width * 0.8  # a finger's whole turn (book.js)
+    y = start["y"] + start["height"] * 0.8
+
+    def held(from_x: float, sign: int) -> list[dict]:
+        page.mouse.move(from_x, y)
+        page.mouse.down()
+        frames = []
+        for amount in (0.08, 0.25, 0.75, 0.95):
+            page.mouse.move(from_x + sign * travel * amount, y, steps=3)
+            page.wait_for_timeout(80)
+            frames.append(look())
+        page.mouse.up()
+        settle(page)
+        return frames
+
+    def check(frames: list[dict], turns: tuple[float, ...]) -> None:
+        for frame, turned in zip(frames, turns):
+            assert frame["spine"] == pytest.approx(spine + width * turned, abs=1.5), turned
+            # hinged on the spine: the board is all to its right until upright, and all to its left after
+            near, far = ("left", "right") if turned < 0.5 else ("right", "left")
+            assert frame[near] == pytest.approx(frame["spine"], abs=1.5), turned
+            assert (frame[far] > frame["spine"]) == (turned < 0.5), turned
+            assert frame["under"] == "hidden", turned  # nothing is left lying to the right of the spine
+
+    closing = held(spine + width - 12, -1)
+    check(closing, (0.08, 0.25, 0.75, 0.95))
+    assert where(page) == "say"
+    shut = page.locator(".nb-page").bounding_box()
+    assert shut["x"] + shut["width"] == pytest.approx(spine + width, abs=1.5)  # its spine on the right
+    assert closing[-1]["right"] == pytest.approx(shut["x"] + shut["width"], abs=width * 0.06)
+
+    check(held(spine + 12, 1), (0.92, 0.75, 0.25, 0.05))
+    assert where(page) == "tennis"
+    assert page.locator(".nb-book").bounding_box()["x"] == pytest.approx(spine, abs=0.5)
+    assert errors == []
